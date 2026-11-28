@@ -86,12 +86,22 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
             return;
         }
 
-        foreach (var field in descriptor.Fields)
+        var boundDescriptor = descriptor;
+        foreach (var field in boundDescriptor.Fields)
         {
             var fieldViewModel = new ConfigFieldViewModel(field, field.GetValue(node.Config));
             fieldViewModel.Configure(
-                (value, cancellationToken) => EditPropertyAsync(field.PropertyName, value, cancellationToken),
-                cancellationToken => PickFileAsync(field.PropertyName, cancellationToken));
+                (value, cancellationToken) => EditPropertyForNodeAsync(
+                    node,
+                    boundDescriptor,
+                    field.PropertyName,
+                    value,
+                    cancellationToken),
+                cancellationToken => PickFileForNodeAsync(
+                    node,
+                    boundDescriptor,
+                    field.PropertyName,
+                    cancellationToken));
             Fields.Add(fieldViewModel);
         }
     }
@@ -112,7 +122,7 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
             return false;
         }
 
-        return EditPropertyCore(propertyName, rawValue);
+        return EditPropertyCore(SelectedNode, descriptor, propertyName, rawValue);
     }
 
     /// <summary>
@@ -122,12 +132,39 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
     /// <param name="rawValue">编辑器原始值。</param>
     /// <param name="cancellationToken">用于取消密钥或文件操作的令牌。</param>
     /// <returns>成功提交时返回 <see langword="true"/>。</returns>
-    public async Task<bool> EditPropertyAsync(
+    public Task<bool> EditPropertyAsync(
         string propertyName,
         object? rawValue,
         CancellationToken cancellationToken = default)
     {
-        if (descriptor?.TryGetField(propertyName, out var field) == true
+        return EditPropertyForNodeAsync(SelectedNode, descriptor, propertyName, rawValue, cancellationToken);
+    }
+
+    /// <summary>
+    /// 使用文件选择器编辑 FilePicker 字段。
+    /// </summary>
+    /// <param name="propertyName">文件路径属性名。</param>
+    /// <param name="cancellationToken">用于取消选择的令牌。</param>
+    /// <returns>选择并提交路径时返回 <see langword="true"/>。</returns>
+    public Task<bool> PickFileAsync(
+        string propertyName,
+        CancellationToken cancellationToken = default)
+    {
+        return PickFileForNodeAsync(SelectedNode, descriptor, propertyName, cancellationToken);
+    }
+
+    /// <summary>
+    /// 针对调用开始时确定的目标节点提交配置字段。
+    /// 目标节点在 await 前被捕获，因此异步期间切换选中节点不会把修改写到其他节点。
+    /// </summary>
+    private async Task<bool> EditPropertyForNodeAsync(
+        NodeViewModel? targetNode,
+        ConfigDescriptor? targetDescriptor,
+        string propertyName,
+        object? rawValue,
+        CancellationToken cancellationToken)
+    {
+        if (targetDescriptor?.TryGetField(propertyName, out var field) == true
             && field is not null
             && string.Equals(field.Editor, "Password", StringComparison.Ordinal))
         {
@@ -137,16 +174,16 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
                 return false;
             }
 
-            if (SelectedNode is null || descriptor is null)
+            if (targetNode is null)
             {
                 ErrorMessage = "当前没有选中的节点。";
                 return false;
             }
 
-            var oldConfig = SelectedNode.Config;
+            var oldConfig = targetNode.Config;
             var existingReference = field.GetValue(oldConfig) as string;
             var secretReference = string.IsNullOrWhiteSpace(existingReference)
-                ? $"secret:{SelectedNode.Id:N}:{propertyName}"
+                ? $"secret:{targetNode.Id:N}:{propertyName}"
                 : existingReference;
             try
             {
@@ -165,25 +202,21 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
                 return false;
             }
 
-            return EditPropertyCore(propertyName, secretReference);
+            return EditPropertyCore(targetNode, targetDescriptor, propertyName, secretReference);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return EditPropertyCore(propertyName, rawValue);
+        return EditPropertyCore(targetNode, targetDescriptor, propertyName, rawValue);
     }
 
-    /// <summary>
-    /// 使用文件选择器编辑 FilePicker 字段。
-    /// </summary>
-    /// <param name="propertyName">文件路径属性名。</param>
-    /// <param name="cancellationToken">用于取消选择的令牌。</param>
-    /// <returns>选择并提交路径时返回 <see langword="true"/>。</returns>
-    public async Task<bool> PickFileAsync(
+    private async Task<bool> PickFileForNodeAsync(
+        NodeViewModel? targetNode,
+        ConfigDescriptor? targetDescriptor,
         string propertyName,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
-        if (SelectedNode is null || descriptor is null
-            || !descriptor.TryGetField(propertyName, out var field)
+        if (targetNode is null || targetDescriptor is null
+            || !targetDescriptor.TryGetField(propertyName, out var field)
             || field is null
             || !string.Equals(field.Editor, "FilePicker", StringComparison.Ordinal))
         {
@@ -191,17 +224,26 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
             return false;
         }
 
-        var currentPath = field.GetValue(SelectedNode.Config) as string;
+        var currentPath = field.GetValue(targetNode.Config) as string;
         var selectedPath = await filePickerService.PickFileAsync(currentPath, cancellationToken)
             .ConfigureAwait(false);
         return selectedPath is not null
-            && await EditPropertyAsync(propertyName, selectedPath, cancellationToken).ConfigureAwait(false);
+            && await EditPropertyForNodeAsync(
+                targetNode,
+                targetDescriptor,
+                propertyName,
+                selectedPath,
+                cancellationToken).ConfigureAwait(false);
     }
 
-    private bool EditPropertyCore(string propertyName, object? rawValue)
+    private bool EditPropertyCore(
+        NodeViewModel? targetNode,
+        ConfigDescriptor? targetDescriptor,
+        string propertyName,
+        object? rawValue)
     {
         ErrorMessage = null;
-        if (SelectedNode is null || descriptor is null)
+        if (targetNode is null || targetDescriptor is null)
         {
             ErrorMessage = "当前没有选中的节点。";
             return false;
@@ -209,10 +251,13 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
 
         try
         {
-            var oldConfig = SelectedNode.Config;
-            var newConfig = descriptor.CreateUpdatedConfig(oldConfig, propertyName, rawValue);
+            var oldConfig = targetNode.Config;
+            var newConfig = targetDescriptor.CreateUpdatedConfig(oldConfig, propertyName, rawValue);
+
+            // setter 必须绑定到具体节点实例，而不是可变的 SelectedNode：
+            // 否则改选其他节点或取消选择后再撤销，会把旧配置写到错误节点或触发空引用。
             commandHistory.Execute(new ChangePropertyCommand<INodeConfig>(
-                config => SelectedNode.Config = config,
+                config => targetNode.Config = config,
                 oldConfig,
                 newConfig));
             RefreshFieldValues();
@@ -221,8 +266,10 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
         catch (ConfigValidationException exception)
         {
             ErrorMessage = exception.Message;
-            var field = Fields.FirstOrDefault(item =>
-                string.Equals(item.PropertyName, propertyName, StringComparison.Ordinal));
+            var field = ReferenceEquals(targetNode, SelectedNode)
+                ? Fields.FirstOrDefault(item =>
+                    string.Equals(item.PropertyName, propertyName, StringComparison.Ordinal))
+                : null;
             if (field is not null)
             {
                 field.ErrorMessage = exception.Message;
