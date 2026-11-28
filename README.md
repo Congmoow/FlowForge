@@ -74,10 +74,18 @@ Release 实窗测量使用固定窗口 1200 × 760、seed `20260803`、每档 5 
 | 500 | 56.667 | 291,090,432 bytes |
 | 1000 | 59.931 | 299,520,000 bytes |
 
-性能场景入口：
+性能场景入口（按 [ADR-0006](docs/decisions/0006-performance-budget.md) 规则，性能 JSON 必须记录完整的提交号与 CPU/GPU/SDK 环境元数据；若缺少 `FLOWFORGE_PERF_CPU`、`FLOWFORGE_PERF_GPU`、`DOTNET_SDK_VERSION` 或 `--commit`，产物中的对应字段会回落为 `unknown` 并只能标记为未验证）：
 
 ```powershell
-dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release -- --perf --nodes 1000 --output artifacts/perf/fps-1000.json
+# 推荐：自动探测 commit、CPU、GPU 与 .NET SDK 元数据后运行真实窗口采样
+.\eng\run-perf-sample.ps1 -Nodes 100,250,500,1000 -CaptureScreenshot
+
+# 或手动显式注入环境变量后直接调用应用
+$env:FLOWFORGE_PERF_CPU = (Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Name -First 1).Trim()
+$env:FLOWFORGE_PERF_GPU = ((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name.Trim() }) -join '; ')
+$env:DOTNET_SDK_VERSION = (dotnet --version).Trim()
+$commit = (git rev-parse --short HEAD).Trim()
+dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release -- --perf --nodes 1000 --commit $commit --output "artifacts/perf/fps-1000-$commit.json"
 ```
 
 上表记录的是最终 Stage 6 性能复测；四档原始 JSON 和 1000 节点截图均带有被测 commit hash。启动时间、工作流加载时间、LLM 首次响应延迟和跨平台 GUI 启动不在本 README 中冒充已验证指标。
