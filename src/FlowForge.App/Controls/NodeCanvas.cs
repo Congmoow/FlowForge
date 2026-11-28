@@ -46,6 +46,7 @@ public sealed class NodeCanvas : Panel, IDisposable
     private bool isPanning;
     private bool isSpacePressed;
     private CanvasViewModel? observedCanvas;
+    private readonly HashSet<NodeViewModel> subscribedNodes = [];
     private RetainedCanvasScene retainedScene = new();
     private readonly Dictionary<Guid, RetainedOperationVisual> nodeVisuals = [];
     private readonly Dictionary<Guid, RetainedOperationVisual> edgeVisuals = [];
@@ -554,22 +555,16 @@ public sealed class NodeCanvas : Panel, IDisposable
             observedCanvas.Nodes.CollectionChanged -= OnNodesChanged;
             observedCanvas.Edges.CollectionChanged -= OnEdgesChanged;
             observedCanvas.PropertyChanged -= OnCanvasPropertyChanged;
-            foreach (var node in observedCanvas.Nodes)
-            {
-                node.PropertyChanged -= OnNodePropertyChanged;
-            }
         }
 
+        UnsubscribeAllNodes();
         observedCanvas = canvas;
         if (observedCanvas is not null)
         {
             observedCanvas.Nodes.CollectionChanged += OnNodesChanged;
             observedCanvas.Edges.CollectionChanged += OnEdgesChanged;
             observedCanvas.PropertyChanged += OnCanvasPropertyChanged;
-            foreach (var node in observedCanvas.Nodes)
-            {
-                node.PropertyChanged += OnNodePropertyChanged;
-            }
+            SyncNodeSubscriptions();
         }
 
         SyncRetainedScene();
@@ -579,25 +574,42 @@ public sealed class NodeCanvas : Panel, IDisposable
 
     private void OnNodesChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
     {
-        if (eventArgs.OldItems is not null)
+        // Reset（例如 ObservableCollection.Clear）不携带 OldItems，按差集对账，
+        // 确保已离开集合的节点不再驱动 retained scene，避免撤销旧命令时出现幽灵节点。
+        SyncNodeSubscriptions();
+        SyncRetainedScene();
+        SyncRetainedVisuals(arrangeChildren: true);
+        InvalidateCanvas();
+    }
+
+    private void SyncNodeSubscriptions()
+    {
+        var currentNodes = observedCanvas is null
+            ? new HashSet<NodeViewModel>()
+            : new HashSet<NodeViewModel>(observedCanvas.Nodes);
+        foreach (var node in subscribedNodes.Where(node => !currentNodes.Contains(node)).ToArray())
         {
-            foreach (NodeViewModel node in eventArgs.OldItems)
-            {
-                node.PropertyChanged -= OnNodePropertyChanged;
-            }
+            node.PropertyChanged -= OnNodePropertyChanged;
+            subscribedNodes.Remove(node);
         }
 
-        if (eventArgs.NewItems is not null)
+        foreach (var node in currentNodes)
         {
-            foreach (NodeViewModel node in eventArgs.NewItems)
+            if (subscribedNodes.Add(node))
             {
                 node.PropertyChanged += OnNodePropertyChanged;
             }
         }
+    }
 
-        SyncRetainedScene();
-        SyncRetainedVisuals(arrangeChildren: true);
-        InvalidateCanvas();
+    private void UnsubscribeAllNodes()
+    {
+        foreach (var node in subscribedNodes)
+        {
+            node.PropertyChanged -= OnNodePropertyChanged;
+        }
+
+        subscribedNodes.Clear();
     }
 
     private void OnCanvasPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
@@ -607,7 +619,9 @@ public sealed class NodeCanvas : Panel, IDisposable
 
     private void OnNodePropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
-        if (sender is not NodeViewModel node || !AffectsNodeVisual(eventArgs.PropertyName))
+        if (sender is not NodeViewModel node
+            || !subscribedNodes.Contains(node)
+            || !AffectsNodeVisual(eventArgs.PropertyName))
         {
             return;
         }
@@ -813,11 +827,9 @@ public sealed class NodeCanvas : Panel, IDisposable
             observedCanvas.Nodes.CollectionChanged -= OnNodesChanged;
             observedCanvas.Edges.CollectionChanged -= OnEdgesChanged;
             observedCanvas.PropertyChanged -= OnCanvasPropertyChanged;
-            foreach (var node in observedCanvas.Nodes)
-            {
-                node.PropertyChanged -= OnNodePropertyChanged;
-            }
         }
+
+        UnsubscribeAllNodes();
 
         foreach (var visual in nodeVisuals.Values.Concat(edgeVisuals.Values).ToArray())
         {

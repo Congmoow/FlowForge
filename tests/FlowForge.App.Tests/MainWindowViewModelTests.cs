@@ -226,6 +226,47 @@ public sealed class MainWindowViewModelTests
         node.Position.Should().Be(new Point(222, 333));
     }
 
+    [Fact]
+    public async Task NewCommand_AfterCommittedMove_ClearsUndoHistoryAsync()
+    {
+        var viewModel = new MainWindowViewModel(new FakeStage3WorkflowRunner(), new FakeWorkflowFileService());
+        var node = FindNode(viewModel, CsvNodeId);
+        var original = node.Position;
+        node.Position = new Point(222, 333);
+        viewModel.Canvas.CommitNodeMove(new Dictionary<NodeViewModel, Point> { [node] = original });
+        viewModel.Canvas.CommandHistory.CanUndo.Should().BeTrue();
+
+        await viewModel.NewCommand.Execute().ToTask();
+
+        viewModel.Canvas.CommandHistory.CanUndo.Should().BeFalse();
+        viewModel.Canvas.CommandHistory.Undo().Should().BeFalse();
+        node.Position.Should().Be(new Point(222, 333));
+        viewModel.Canvas.Nodes.Should().BeEmpty();
+        viewModel.Canvas.SelectedNode.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task OpenCommand_AfterCommittedMove_ClearsUndoHistoryAsync()
+    {
+        var files = new FakeWorkflowFileService
+        {
+            OpenResult = new WorkflowOpenResult(
+                "sample.ffw",
+                new WorkflowDocument(new WorkflowMetadata("示例", DateTimeOffset.UnixEpoch, "0.1.0"), [], [])),
+        };
+        var viewModel = new MainWindowViewModel(new FakeStage3WorkflowRunner(), files);
+        var node = FindNode(viewModel, CsvNodeId);
+        var original = node.Position;
+        node.Position = new Point(222, 333);
+        viewModel.Canvas.CommitNodeMove(new Dictionary<NodeViewModel, Point> { [node] = original });
+
+        await viewModel.OpenCommand.Execute().ToTask();
+
+        viewModel.Canvas.CommandHistory.CanUndo.Should().BeFalse();
+        viewModel.Canvas.CommandHistory.CanRedo.Should().BeFalse();
+        node.Position.Should().Be(new Point(222, 333));
+    }
+
     private static NodeViewModel FindNode(MainWindowViewModel viewModel, Guid nodeId)
     {
         return viewModel.Canvas.Nodes.Single(node => node.Id == nodeId);

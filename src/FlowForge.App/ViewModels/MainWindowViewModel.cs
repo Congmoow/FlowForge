@@ -363,8 +363,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     private Task NewAsync()
     {
-        Canvas.Nodes.Clear();
-        Canvas.Edges.Clear();
+        Canvas.ReplaceContents([], []);
+        commandHistory.Clear();
         currentDocument = null;
         CurrentFilePath = null;
         StatusMessage = "已新建工作流。";
@@ -383,6 +383,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
             var candidate = CreateCanvasState(result.Document);
             Canvas.ReplaceContents(candidate.Nodes, candidate.Edges);
+
+            // 旧文档的撤销项引用已离开画布的节点，切换文档时必须丢弃。
+            commandHistory.Clear();
             currentDocument = result.Document;
             CurrentFilePath = result.Path;
             StatusMessage = $"已打开 {Path.GetFileName(result.Path)}。";

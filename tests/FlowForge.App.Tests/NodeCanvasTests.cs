@@ -139,4 +139,38 @@ public sealed class NodeCanvasTests
 
         canvas.Viewport.ViewSize.Should().Be(new Size(400, 200));
     }
+
+    [Fact]
+    public void Canvas_NodeChangedAfterCollectionReset_DoesNotResurrectRetainedNode()
+    {
+        var canvasViewModel = new CanvasViewModel();
+        var node = new NodeViewModel(Guid.NewGuid(), "core.datasource.csv", "CSV 读取", 10, 20);
+        canvasViewModel.Nodes.Add(node);
+        var canvas = new NodeCanvas { Canvas = canvasViewModel };
+        canvas.RetainedScene.NodeOperations.Should().ContainSingle();
+
+        canvasViewModel.Nodes.Clear();
+        var versionAfterClear = canvas.RenderInvalidationVersion;
+        node.Position = new Point(500, 600);
+        node.ExecutionState = NodeExecutionVisualState.Running;
+
+        canvas.RetainedScene.NodeOperations.Should().BeEmpty();
+        canvas.RenderInvalidationVersion.Should().Be(versionAfterClear);
+    }
+
+    [Fact]
+    public void Canvas_NodeReAddedAfterReset_ResumesRetainedUpdates()
+    {
+        var canvasViewModel = new CanvasViewModel();
+        var node = new NodeViewModel(Guid.NewGuid(), "core.datasource.csv", "CSV 读取", 10, 20);
+        canvasViewModel.Nodes.Add(node);
+        var canvas = new NodeCanvas { Canvas = canvasViewModel };
+        canvasViewModel.Nodes.Clear();
+
+        canvasViewModel.Nodes.Add(node);
+        node.Position = new Point(40, 50);
+
+        canvas.RetainedScene.NodeOperations.Should().ContainSingle()
+            .Which.Snapshot.Bounds.Position.Should().Be(new Point(40, 50));
+    }
 }
