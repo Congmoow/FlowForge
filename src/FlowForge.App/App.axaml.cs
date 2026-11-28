@@ -38,9 +38,31 @@ public partial class App : Application
             desktop.Exit += (_, _) => serviceProvider.Dispose();
             _ = LoadPluginsAsync(desktop.MainWindow, pluginService);
 
+            var frameworkInitMs = StartupDiagnostics.ElapsedMilliseconds();
+            Trace.WriteLine($"启动框架初始化完成：{frameworkInitMs:F1} ms。");
+
             try
             {
-                if (PerfSamplingOptions.TryParse(desktop.Args ?? Array.Empty<string>(), out var parsedOptions))
+                var args = desktop.Args ?? Array.Empty<string>();
+                if (StartupProbeOptions.TryParse(args, out var startupOptions))
+                {
+                    var outputPath = startupOptions.OutputPath
+                        ?? Path.Combine("artifacts", "perf", "startup.json");
+                    desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    desktop.MainWindow.Opened += (_, _) =>
+                        StartStartupProbe(desktop, desktop.MainWindow, frameworkInitMs, startupOptions with { OutputPath = outputPath });
+                }
+                else
+                {
+                    desktop.MainWindow.Opened += (_, _) =>
+                    {
+                        var openedMs = StartupDiagnostics.ElapsedMilliseconds();
+                        StartupDiagnostics.Record(frameworkInitMs, openedMs, desktop.MainWindow.Bounds.Size);
+                        Trace.WriteLine($"主窗口可交互耗时：{openedMs:F1} ms（初始化 {frameworkInitMs:F1} ms）。");
+                    };
+                }
+
+                if (PerfSamplingOptions.TryParse(args, out var parsedOptions))
                 {
                     var options = parsedOptions with
                     {
@@ -60,6 +82,46 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static void StartStartupProbe(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        Window window,
+        double frameworkInitMs,
+        StartupProbeOptions options)
+    {
+        _ = RunStartupProbeAsync(desktop, window, frameworkInitMs, options);
+    }
+
+    private static async Task RunStartupProbeAsync(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        Window window,
+        double frameworkInitMs,
+        StartupProbeOptions options)
+    {
+        try
+        {
+            var openedMs = StartupDiagnostics.ElapsedMilliseconds();
+            var result = StartupDiagnostics.Record(
+                frameworkInitMs,
+                openedMs,
+                window.Bounds.Size,
+                options.Commit);
+            if (!string.IsNullOrWhiteSpace(options.OutputPath))
+            {
+                await result.WriteJsonAsync(options.OutputPath);
+            }
+
+            Trace.WriteLine(
+                $"冷启动探针完成：初始化={result.FrameworkInitializationMs:F1} ms，" +
+                $"窗口可交互={result.WindowOpenedMs:F1} ms，预算=<{result.BudgetMs:F0} ms，通过={result.Passed}。");
+            desktop.TryShutdown(result.Passed ? 0 : 1);
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError("冷启动探针失败：{0}", error);
+            desktop.TryShutdown(1);
+        }
     }
 
     private static async Task LoadPluginsAsync(Window window, IPluginService pluginService)
