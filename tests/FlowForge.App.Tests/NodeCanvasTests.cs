@@ -173,4 +173,96 @@ public sealed class NodeCanvasTests
         canvas.RetainedScene.NodeOperations.Should().ContainSingle()
             .Which.Snapshot.Bounds.Position.Should().Be(new Point(40, 50));
     }
+
+    [Theory]
+    [InlineData(Key.Delete)]
+    [InlineData(Key.Back)]
+    public void HandleKeyDown_DeleteOrBackspaceWithSelectedNode_DeletesNodeAndSupportsUndo(Key deleteKey)
+    {
+        var canvasViewModel = new CanvasViewModel();
+        var node = new NodeViewModel(Guid.NewGuid(), "core.datasource.csv", "CSV 读取", 10, 20);
+        canvasViewModel.Nodes.Add(node);
+        canvasViewModel.SelectNodeCommand.Execute(new SelectNodeRequest(node.Id, SelectionGesture.Replace));
+        using var canvas = new NodeCanvas { Canvas = canvasViewModel };
+
+        canvas.HandleKeyDown(deleteKey).Should().BeTrue();
+        canvasViewModel.Nodes.Should().BeEmpty();
+        canvas.RetainedScene.NodeOperations.Should().BeEmpty();
+
+        canvasViewModel.CommandHistory.Undo().Should().BeTrue();
+        canvasViewModel.Nodes.Should().ContainSingle().Which.Should().BeSameAs(node);
+    }
+
+    [Fact]
+    public void HandleKeyDown_DeleteWithoutSelection_ReturnsFalse()
+    {
+        var canvasViewModel = new CanvasViewModel();
+        canvasViewModel.Nodes.Add(new NodeViewModel(Guid.NewGuid(), "core.datasource.csv", "CSV 读取", 10, 20));
+        using var canvas = new NodeCanvas { Canvas = canvasViewModel };
+
+        canvas.HandleKeyDown(Key.Delete).Should().BeFalse();
+        canvasViewModel.Nodes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void BuildContextMenu_OnNodeAndEdge_ProvidesExecutableUndoableDeleteActions()
+    {
+        var source = new NodeViewModel(Guid.NewGuid(), "core.datasource.text", "文本读取", 0, 0);
+        var target = new NodeViewModel(Guid.NewGuid(), "core.sink.console", "控制台输出", 400, 0);
+        var output = new PortViewModel(source, "content", "内容", PortDirection.Output, typeof(string), 0);
+        var input = new PortViewModel(target, "value", "值", PortDirection.Input, typeof(object), 0);
+        source.Outputs.Add(output);
+        target.Inputs.Add(input);
+        var edge = new EdgeViewModel(Guid.NewGuid(), output, input);
+        var canvasViewModel = new CanvasViewModel();
+        canvasViewModel.Nodes.Add(source);
+        canvasViewModel.Nodes.Add(target);
+        canvasViewModel.Edges.Add(edge);
+        using var canvas = new NodeCanvas { Canvas = canvasViewModel };
+
+        var edgeMidpoint = new Point((output.AnchorPoint.X + input.AnchorPoint.X) / 2, output.AnchorPoint.Y);
+        var edgeMenu = canvas.BuildContextMenu(edgeMidpoint);
+        edgeMenu.Should().NotBeNull();
+        var deleteEdgeItem = edgeMenu!.ItemsSource!.OfType<Avalonia.Controls.MenuItem>()
+            .Single(item => Equals(item.Header, "删除连线"));
+        deleteEdgeItem.Command!.Execute(deleteEdgeItem.CommandParameter);
+        canvasViewModel.Edges.Should().BeEmpty();
+
+        canvasViewModel.CommandHistory.Undo().Should().BeTrue();
+        canvasViewModel.Edges.Should().ContainSingle();
+
+        var nodeMenu = canvas.BuildContextMenu(new Point(40, 40));
+        nodeMenu.Should().NotBeNull();
+        var deleteNodeItem = nodeMenu!.ItemsSource!.OfType<Avalonia.Controls.MenuItem>()
+            .Single(item => Equals(item.Header, "删除节点"));
+        deleteNodeItem.Command!.Execute(deleteNodeItem.CommandParameter);
+        canvasViewModel.Nodes.Should().ContainSingle().Which.Should().BeSameAs(target);
+        canvasViewModel.Edges.Should().BeEmpty();
+
+        canvasViewModel.CommandHistory.Undo().Should().BeTrue();
+        canvasViewModel.Nodes.Should().HaveCount(2);
+        canvasViewModel.Edges.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void EdgeSelectionChange_UpdatesRetainedEdgeSnapshot()
+    {
+        var source = new NodeViewModel(Guid.NewGuid(), "core.datasource.text", "文本读取", 0, 0);
+        var target = new NodeViewModel(Guid.NewGuid(), "core.sink.console", "控制台输出", 400, 0);
+        var output = new PortViewModel(source, "content", "内容", PortDirection.Output, typeof(string), 0);
+        var input = new PortViewModel(target, "value", "值", PortDirection.Input, typeof(object), 0);
+        source.Outputs.Add(output);
+        target.Inputs.Add(input);
+        var edge = new EdgeViewModel(Guid.NewGuid(), output, input);
+        var canvasViewModel = new CanvasViewModel();
+        canvasViewModel.Nodes.Add(source);
+        canvasViewModel.Nodes.Add(target);
+        canvasViewModel.Edges.Add(edge);
+        using var canvas = new NodeCanvas { Canvas = canvasViewModel };
+
+        canvasViewModel.SelectEdgeCommand.Execute(edge.Id);
+
+        canvas.RetainedScene.EdgeOperations.Should().ContainSingle()
+            .Which.Snapshot.IsSelected.Should().BeTrue();
+    }
 }

@@ -59,6 +59,12 @@ public sealed class EdgeViewModel : ReactiveObject
     public Point DraftEndPoint { get; set; }
 
     /// <summary>
+    /// 连线当前是否处于选中状态。
+    /// </summary>
+    [Reactive]
+    public bool IsSelected { get; set; }
+
+    /// <summary>
     /// 是否为拖拽中的草稿连线。
     /// </summary>
     public bool IsDraft => Target is null;

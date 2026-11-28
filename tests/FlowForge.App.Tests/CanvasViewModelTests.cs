@@ -304,4 +304,119 @@ public sealed class CanvasViewModelTests
 
         viewModel.DraftEdge.Should().BeNull();
     }
+
+    [Fact]
+    public void AddNodeFromTemplateCommand_RecordedInHistory_CanUndoAndRedo()
+    {
+        var template = new NodeTemplateViewModel(
+            "core.datasource.text",
+            "文本读取",
+            [],
+            [new PortTemplateViewModel("content", "content", PortDirection.Output, typeof(string))]);
+        var viewModel = new CanvasViewModel();
+
+        viewModel.AddNodeFromTemplateCommand.Execute(new AddNodeFromTemplateRequest(template, new Point(120, 240)));
+        var added = viewModel.Nodes.Should().ContainSingle().Subject;
+        viewModel.SelectNodeCommand.Execute(new SelectNodeRequest(added.Id, SelectionGesture.Replace));
+
+        viewModel.CommandHistory.Undo().Should().BeTrue();
+        viewModel.Nodes.Should().BeEmpty();
+        viewModel.SelectedNode.Should().BeNull();
+
+        viewModel.CommandHistory.Redo().Should().BeTrue();
+        viewModel.Nodes.Should().ContainSingle().Which.Should().BeSameAs(added);
+    }
+
+    [Fact]
+    public void CompleteEdgeDragCommand_RecordedInHistory_CanUndoAndRedo()
+    {
+        var sourceNode = new NodeViewModel(Guid.NewGuid(), "core.datasource.text", "文本读取", 100, 200);
+        var targetNode = new NodeViewModel(Guid.NewGuid(), "core.sink.console", "控制台输出", 400, 200);
+        var sourcePort = new PortViewModel(sourceNode, "content", "内容", PortDirection.Output, typeof(string), 0);
+        var targetPort = new PortViewModel(targetNode, "value", "值", PortDirection.Input, typeof(object), 0);
+        var viewModel = new CanvasViewModel();
+        viewModel.Nodes.Add(sourceNode);
+        viewModel.Nodes.Add(targetNode);
+
+        viewModel.BeginEdgeDragCommand.Execute(new BeginEdgeDragRequest(sourcePort, new Point(480, 260)));
+        viewModel.CompleteEdgeDragCommand.Execute(targetPort);
+        var edge = viewModel.Edges.Should().ContainSingle().Subject;
+
+        viewModel.CommandHistory.Undo().Should().BeTrue();
+        viewModel.Edges.Should().BeEmpty();
+
+        viewModel.CommandHistory.Redo().Should().BeTrue();
+        viewModel.Edges.Should().ContainSingle().Which.Should().BeSameAs(edge);
+    }
+
+    [Fact]
+    public void SelectAndDeleteEdgeCommand_RemovesEdgeAndSupportsUndoRedo()
+    {
+        var (viewModel, _, _, edge) = CreateTwoConnectedNodes();
+
+        viewModel.SelectEdgeCommand.Execute(edge.Id);
+        viewModel.SelectedEdge.Should().BeSameAs(edge);
+        viewModel.SelectedNode.Should().BeNull();
+        edge.IsSelected.Should().BeTrue();
+
+        viewModel.DeleteEdgeCommand.Execute(edge.Id);
+        viewModel.Edges.Should().BeEmpty();
+        viewModel.SelectedEdge.Should().BeNull();
+
+        viewModel.CommandHistory.Undo().Should().BeTrue();
+        viewModel.Edges.Should().ContainSingle().Which.Should().BeSameAs(edge);
+
+        viewModel.CommandHistory.Redo().Should().BeTrue();
+        viewModel.Edges.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DeleteSelectionCommand_MultiSelectedConnectedNodes_RemovesAllInOneUndoStep()
+    {
+        var (viewModel, source, target, edge) = CreateTwoConnectedNodes();
+        viewModel.SelectNodeCommand.Execute(new SelectNodeRequest(source.Id, SelectionGesture.Replace));
+        viewModel.SelectNodeCommand.Execute(new SelectNodeRequest(target.Id, SelectionGesture.Add));
+        edge.IsSelected = true;
+
+        viewModel.DeleteSelectionCommand.Execute(null);
+
+        viewModel.Nodes.Should().BeEmpty();
+        viewModel.Edges.Should().BeEmpty();
+        viewModel.HasSelection.Should().BeFalse();
+
+        viewModel.CommandHistory.Undo().Should().BeTrue();
+        viewModel.Nodes.Should().Equal(source, target);
+        viewModel.Edges.Should().ContainSingle().Which.Should().BeSameAs(edge);
+    }
+
+    [Fact]
+    public void DeleteNodeAndEdgeCommands_UnknownIdsAndEmptySelection_AreNoOps()
+    {
+        var (viewModel, _, _, _) = CreateTwoConnectedNodes();
+
+        viewModel.SelectEdgeCommand.Execute(Guid.NewGuid());
+        viewModel.DeleteNodeCommand.Execute(Guid.NewGuid());
+        viewModel.DeleteEdgeCommand.Execute(Guid.NewGuid());
+        viewModel.DeleteSelectionCommand.Execute(null);
+
+        viewModel.Nodes.Should().HaveCount(2);
+        viewModel.Edges.Should().ContainSingle();
+        viewModel.CommandHistory.CanUndo.Should().BeFalse();
+    }
+
+    private static (CanvasViewModel Canvas, NodeViewModel Source, NodeViewModel Target, EdgeViewModel Edge) CreateTwoConnectedNodes()
+    {
+        var sourceNode = new NodeViewModel(Guid.NewGuid(), "core.datasource.text", "文本读取", 100, 200);
+        var targetNode = new NodeViewModel(Guid.NewGuid(), "core.sink.console", "控制台输出", 400, 200);
+        var sourcePort = new PortViewModel(sourceNode, "content", "内容", PortDirection.Output, typeof(string), 0);
+        var targetPort = new PortViewModel(targetNode, "value", "值", PortDirection.Input, typeof(object), 0);
+        sourceNode.Outputs.Add(sourcePort);
+        targetNode.Inputs.Add(targetPort);
+        var edge = new EdgeViewModel(Guid.NewGuid(), sourcePort, targetPort);
+        var canvas = new CanvasViewModel();
+        canvas.Nodes.Add(sourceNode);
+        canvas.Nodes.Add(targetNode);
+        canvas.Edges.Add(edge);
+        return (canvas, sourceNode, targetNode, edge);
+    }
 }

@@ -199,7 +199,7 @@ public sealed class RetainedCanvasScene : IDisposable
 
     private static EdgeDrawOperation CreateEdgeOperation(EdgeViewModel edge)
     {
-        return new EdgeDrawOperation(new EdgeDrawSnapshot(edge.Id, edge.StartPoint, edge.EndPoint, 2));
+        return new EdgeDrawOperation(new EdgeDrawSnapshot(edge.Id, edge.StartPoint, edge.EndPoint, 2, edge.IsSelected));
     }
 
     private static bool EdgeOperationMatches(EdgeDrawOperation operation, EdgeViewModel edge)
@@ -208,7 +208,8 @@ public sealed class RetainedCanvasScene : IDisposable
         return snapshot.Id == edge.Id
             && snapshot.StartPoint == edge.StartPoint
             && snapshot.EndPoint == edge.EndPoint
-            && snapshot.StrokeWidth == 2;
+            && snapshot.StrokeWidth == 2
+            && snapshot.IsSelected == edge.IsSelected;
     }
 
     private static Color ResolveNodeBorderColor(NodeExecutionVisualState state)
