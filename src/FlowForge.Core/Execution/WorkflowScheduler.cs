@@ -72,13 +72,28 @@ public sealed class WorkflowScheduler
                     router,
                     progress,
                     failureTracker,
-                    linkedCancellation),
+                    linkedCancellation,
+                    _options),
                 CancellationToken.None);
         }
 
+        var allNodesTask = Task.WhenAll(nodeTasks);
         try
         {
-            await Task.WhenAll(nodeTasks).ConfigureAwait(false);
+            if (_options.CancellationGracePeriod is { } gracePeriod && cancellationToken.CanBeCanceled)
+            {
+                await WaitWithCancellationGraceAsync(
+                    allNodesTask,
+                    orderedNodes,
+                    nodeTasks,
+                    router,
+                    gracePeriod,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await allNodesTask.ConfigureAwait(false);
+            }
         }
         catch
         {
@@ -94,21 +109,91 @@ public sealed class WorkflowScheduler
         }
     }
 
+    private static async Task WaitWithCancellationGraceAsync(
+        Task allNodesTask,
+        IReadOnlyList<INode> orderedNodes,
+        Task[] nodeTasks,
+        ChannelEdgeRouter router,
+        TimeSpan gracePeriod,
+        CancellationToken cancellationToken)
+    {
+        var cancellationSignaled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = cancellationToken.Register(
+            static state => ((TaskCompletionSource)state!).TrySetResult(),
+            cancellationSignaled);
+
+        var firstCompleted = await Task.WhenAny(allNodesTask, cancellationSignaled.Task).ConfigureAwait(false);
+        if (ReferenceEquals(firstCompleted, allNodesTask))
+        {
+            await allNodesTask.ConfigureAwait(false);
+            return;
+        }
+
+        router.CompleteAll(new OperationCanceledException(cancellationToken));
+        var graceTask = Task.Delay(gracePeriod, CancellationToken.None);
+        var finishedAfterCancel = await Task.WhenAny(allNodesTask, graceTask).ConfigureAwait(false);
+        if (ReferenceEquals(finishedAfterCancel, allNodesTask))
+        {
+            await allNodesTask.ConfigureAwait(false);
+            return;
+        }
+
+        var unresponsiveNodeIds = orderedNodes
+            .Where((_, index) => !nodeTasks[index].IsCompleted)
+            .Select(node => node.Id.ToString())
+            .ToArray();
+        Trace.TraceWarning(
+            "工作流取消宽限 {0:F0} ms 已到，仍有未响应取消的节点：{1}",
+            gracePeriod.TotalMilliseconds,
+            string.Join(", ", unresponsiveNodeIds));
+        _ = allNodesTask.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+        throw new OperationCanceledException("工作流取消宽限已到，部分节点未响应取消令牌。", cancellationToken);
+    }
+
     private static async Task ExecuteNodeAsync(
         INode node,
         ChannelEdgeRouter router,
         IProgress<NodeExecutionEvent>? progress,
         FailureTracker failureTracker,
-        CancellationTokenSource linkedCancellation)
+        CancellationTokenSource linkedCancellation,
+        ExecutionOptions options)
     {
         Report(progress, new NodeExecutionEvent(node.Id, NodeExecutionStatus.Running));
+
+        CancellationTokenSource? nodeTimeoutCts = null;
+        var executionToken = linkedCancellation.Token;
+        if (options.NodeTimeout is { } nodeTimeout)
+        {
+            nodeTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(linkedCancellation.Token);
+            nodeTimeoutCts.CancelAfter(nodeTimeout);
+            executionToken = nodeTimeoutCts.Token;
+        }
 
         try
         {
             var context = router.CreateExecutionContext(node.Id);
-            await node.ExecuteAsync(context, linkedCancellation.Token).ConfigureAwait(false);
+            await node.ExecuteAsync(context, executionToken).ConfigureAwait(false);
             router.CompleteOutputs(node.Id);
             Report(progress, new NodeExecutionEvent(node.Id, NodeExecutionStatus.Succeeded));
+        }
+        catch (OperationCanceledException) when (nodeTimeoutCts is not null
+            && nodeTimeoutCts.IsCancellationRequested
+            && !linkedCancellation.IsCancellationRequested)
+        {
+            var timeoutError = new NodeTimeoutException(node.Id, options.NodeTimeout!.Value);
+            if (failureTracker.TrySet(node.Id, timeoutError))
+            {
+                Report(progress, new NodeExecutionEvent(node.Id, NodeExecutionStatus.Failed, timeoutError));
+                router.CompleteAll(timeoutError);
+                await linkedCancellation.CancelAsync().ConfigureAwait(false);
+                throw timeoutError;
+            }
+
+            throw new OperationCanceledException(linkedCancellation.Token);
         }
         catch (OperationCanceledException) when (linkedCancellation.IsCancellationRequested)
         {
@@ -126,6 +211,10 @@ public sealed class WorkflowScheduler
             }
 
             throw new OperationCanceledException(linkedCancellation.Token);
+        }
+        finally
+        {
+            nodeTimeoutCts?.Dispose();
         }
     }
 

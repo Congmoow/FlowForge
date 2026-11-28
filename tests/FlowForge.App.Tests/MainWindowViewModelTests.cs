@@ -267,6 +267,26 @@ public sealed class MainWindowViewModelTests
         node.Position.Should().Be(new Point(222, 333));
     }
 
+    [Fact]
+    public async Task RunCommand_NodeFailsWhileSiblingRunning_ResetsSiblingAndMarksFailedNodeAsync()
+    {
+        var runner = new FakeStage3WorkflowRunner
+        {
+            RunAsyncHandler = (progress, _) =>
+            {
+                progress.Report(new NodeExecutionEvent(CsvNodeId, NodeExecutionStatus.Running));
+                progress.Report(new NodeExecutionEvent(ConsoleNodeId, NodeExecutionStatus.Running));
+                return Task.FromException(new WorkflowExecutionException(CsvNodeId, new InvalidOperationException("节点故障")));
+            },
+        };
+        using var viewModel = new MainWindowViewModel(runner);
+
+        await viewModel.RunCommand.Execute().ToTask();
+
+        FindNode(viewModel, CsvNodeId).ExecutionState.Should().Be(NodeExecutionVisualState.Failed);
+        FindNode(viewModel, ConsoleNodeId).ExecutionState.Should().Be(NodeExecutionVisualState.Idle);
+    }
+
     private static NodeViewModel FindNode(MainWindowViewModel viewModel, Guid nodeId)
     {
         return viewModel.Canvas.Nodes.Single(node => node.Id == nodeId);
