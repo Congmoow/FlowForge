@@ -65,7 +65,7 @@ dotnet test FlowForge.sln --configuration Release
 
 ## 性能证据
 
-Release 实窗测量使用固定窗口 1200 × 760、seed `20260803`、每档 5 秒预热、随后 30 秒自动平移和每秒一个实际 Render 样本。下表是最终 commit `7764672` 的真实窗口证据，原始 JSON 与环境信息见[性能报告](docs/perf/fps-vs-node-count.html)：
+Release 实窗测量使用固定窗口 1200 × 760、seed `20260803`、每档 5 秒预热、随后 30 秒自动平移和每秒一个实际 Render 样本。下表是最终 commit `7764672`（`stage/6-polish-and-release` 采样提交，对应 `main` 侧内容一致的 rebase 等价提交 `86b9068`）的真实窗口证据，原始 JSON 与环境信息见[性能报告](docs/perf/fps-vs-node-count.html)：
 
 | 节点数 | 平均 FPS | 峰值 WorkingSet64 |
 |--------|---------:|------------------:|

@@ -26,7 +26,7 @@
 <body>
 <main>
   <h1>FlowForge：节点数与 FPS</h1>
-  <p class="note">以下数据来自 Release 配置下的真实 Avalonia 窗口，未在 xUnit 中模拟帧率。被测代码提交为 <code>7764672</code>，四档场景使用相同窗口尺寸、seed、预热和采样口径；每个 JSON 还包含提交、窗口、操作系统、GPU、SDK、runtime 和 Avalonia 元数据。</p>
+  <p class="note">以下数据来自 Release 配置下的真实 Avalonia 窗口，未在 xUnit 中模拟帧率。被测代码提交为 <code>7764672</code>（<code>stage/6-polish-and-release</code> 采样提交，对应 <code>main</code> 侧树内容一致的 rebase 等价提交 <code>86b9068</code>），四档场景使用相同窗口尺寸、seed、预热和采样口径；每个 JSON 还包含提交、窗口、操作系统、GPU、SDK、runtime 和 Avalonia 元数据。</p>
 
   <h2>FPS 曲线</h2>
   <div class="chart"><canvas id="fpsChart" aria-label="节点数与平均 FPS 曲线" role="img"></canvas></div>
@@ -81,7 +81,7 @@ $env:DOTNET_SDK_VERSION = (dotnet --version).Trim()
 $commit = (git rev-parse --short HEAD).Trim()
 dotnet build src/FlowForge.App/FlowForge.App.csproj --configuration Release
 dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release --no-build -- --perf --nodes &lt;100|250|500|1000&gt; --commit $commit --output "artifacts/perf/fps-&lt;N&gt;-$commit.json"</code></pre>
-  <p>1000 节点真实窗口截图：<a href="flowforge-1000-7764672.png">flowforge-1000-7764672.png</a>。截图命名中的 hash 对应被测代码提交。</p>
+  <p>1000 节点真实窗口截图：<a href="flowforge-1000-7764672.png">flowforge-1000-7764672.png</a>。截图命名中的 <code>7764672</code> 对应原采样分支提交（<code>main</code> 侧等价提交为 <code>86b9068</code>）。</p>
 
   <h2>BenchmarkDotNet 摘要</h2>
   <p class="note">以下是本仓库 BenchmarkDotNet 0.15.8 Dry job 的实际报告摘要；它们是算法/调度基准，不是画布 FPS 测量。</p>

@@ -93,7 +93,7 @@ FlowForge/
 │   ├── decisions/                     # ADR（架构决策记录）
 │   │   ├── 0001-use-avalonia.md
 │   │   ├── 0002-reactiveui-over-toolkit-mvvm.md
-│   │   ├── 0003-channel-based-execution.md
+│   │   ├── 0003-core-execution-contracts.md
 │   │   └── ...
 │   └── perf/                          # 性能基准与截图
 │
