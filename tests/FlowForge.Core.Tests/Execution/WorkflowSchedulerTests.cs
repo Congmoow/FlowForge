@@ -122,9 +122,20 @@ public sealed class WorkflowSchedulerTests
 
         var stopwatch = Stopwatch.StartNew();
         cancellation.Cancel();
-        var action = async () => await execution;
+        OperationCanceledException? caught = null;
+        try
+        {
+            await execution;
+        }
+        catch (OperationCanceledException exception)
+        {
+            caught = exception;
+        }
 
-        await action.Should().ThrowAsync<OperationCanceledException>();
+        // 在进入 FluentAssertions 断言前停止计时，避免把断言库冷启动/JIT 耗时计入取消预算。
+        stopwatch.Stop();
+
+        caught.Should().NotBeNull();
         stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(200));
     }
 
