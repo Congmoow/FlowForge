@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FlowForge.Core.Graph;
 
 namespace FlowForge.Core.Serialization;
@@ -8,6 +9,8 @@ namespace FlowForge.Core.Serialization;
 /// </summary>
 public static class WorkflowSerializer
 {
+    private static readonly WorkflowMigrator DefaultMigrator = WorkflowMigrator.CreateDefault();
+
     /// <summary>
     /// 将工作流文档异步写入目标流。
     /// </summary>
@@ -23,19 +26,39 @@ public static class WorkflowSerializer
     }
 
     /// <summary>
-    /// 从 JSON 流异步读取工作流文档。
+    /// 从 JSON 流异步读取工作流文档，并使用默认迁移器升级老版本 schema。
     /// </summary>
     /// <param name="stream">提供 UTF-8 JSON 的可读流。</param>
     /// <param name="cancellationToken">用于取消读取的令牌。</param>
-    /// <returns>读取到的工作流文档。</returns>
-    public static async Task<WorkflowDocument> LoadAsync(Stream stream, CancellationToken cancellationToken = default)
+    /// <returns>升级并反序列化后的工作流文档。</returns>
+    public static Task<WorkflowDocument> LoadAsync(Stream stream, CancellationToken cancellationToken = default)
+    {
+        return LoadAsync(stream, DefaultMigrator, cancellationToken);
+    }
+
+    /// <summary>
+    /// 从 JSON 流异步读取工作流文档，并使用指定迁移器在反序列化前升级 schema。
+    /// </summary>
+    /// <param name="stream">提供 UTF-8 JSON 的可读流。</param>
+    /// <param name="migrator">用于校验并升级 schema 版本的迁移器。</param>
+    /// <param name="cancellationToken">用于取消读取的令牌。</param>
+    /// <returns>升级并反序列化后的工作流文档。</returns>
+    public static async Task<WorkflowDocument> LoadAsync(
+        Stream stream,
+        WorkflowMigrator migrator,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(migrator);
 
-        var document = await JsonSerializer.DeserializeAsync<WorkflowDocument>(
-            stream,
-            WorkflowJsonSerializerOptions.Default,
-            cancellationToken).ConfigureAwait(false);
+        var root = await JsonNode.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (root is not JsonObject rootObject)
+        {
+            throw new JsonException("工作流文档根节点必须是 JSON 对象。");
+        }
+
+        var upgraded = migrator.Upgrade(rootObject);
+        var document = upgraded.Deserialize<WorkflowDocument>(WorkflowJsonSerializerOptions.Default);
         return document ?? throw new JsonException("工作流文档不能为空。");
     }
 
@@ -80,7 +103,7 @@ public static class WorkflowSerializer
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(registry);
 
-        if (document.SchemaVersion != 1)
+        if (document.SchemaVersion != WorkflowMigrator.CurrentSchemaVersion)
         {
             throw new NotSupportedException($"不支持工作流 schema 版本 {document.SchemaVersion}。");
         }

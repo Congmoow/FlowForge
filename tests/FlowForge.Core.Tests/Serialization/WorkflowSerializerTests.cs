@@ -75,6 +75,98 @@ public sealed class WorkflowSerializerTests
         action.Should().Throw<NotSupportedException>();
     }
 
+    [Fact]
+    public async Task LoadAsync_MissingSchemaVersion_MigratesFromV0ToV1Async()
+    {
+        const string v0Json = """
+            {
+              "metadata": { "name": "旧版工作流", "createdAt": "2026-07-01T00:00:00Z", "flowForgeVersion": "0.0.1" },
+              "nodes": [
+                {
+                  "id": "11111111-1111-1111-1111-111111111111",
+                  "typeId": "core.datasource.text",
+                  "position": { "x": 12, "y": 34 },
+                  "config": { "filePath": "input.txt", "encoding": "utf-8" }
+                }
+              ],
+              "edges": []
+            }
+            """;
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(v0Json));
+
+        var loaded = await WorkflowSerializer.LoadAsync(stream, CancellationToken.None);
+        var workflow = WorkflowSerializer.CreateWorkflow(loaded, CreateRegistry());
+
+        loaded.SchemaVersion.Should().Be(1);
+        loaded.Metadata.Name.Should().Be("旧版工作流");
+        workflow.Nodes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task LoadAsync_MissingSchemaVersionWithoutV0Migration_ThrowsNotSupportedAsync()
+    {
+        const string v0Json = """
+            {
+              "metadata": { "name": "旧版", "createdAt": "2026-07-01T00:00:00Z", "flowForgeVersion": "0.0.1" },
+              "nodes": [],
+              "edges": []
+            }
+            """;
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(v0Json));
+
+        var action = () => WorkflowSerializer.LoadAsync(stream, new WorkflowMigrator([]), CancellationToken.None);
+
+        await action.Should().ThrowAsync<NotSupportedException>();
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(-1)]
+    public async Task LoadAsync_UnsupportedSchemaVersion_ThrowsNotSupportedAsync(int schemaVersion)
+    {
+        var json = $$"""
+            {
+              "schemaVersion": {{schemaVersion}},
+              "metadata": { "name": "未来版", "createdAt": "2026-07-01T00:00:00Z", "flowForgeVersion": "0.2.0" },
+              "nodes": [],
+              "edges": []
+            }
+            """;
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+
+        var action = () => WorkflowSerializer.LoadAsync(stream, CancellationToken.None);
+
+        await action.Should().ThrowAsync<NotSupportedException>();
+    }
+
+    [Theory]
+    [InlineData("{\"schemaVersion\":\"1\",\"metadata\":{\"name\":\"x\",\"createdAt\":\"2026-07-01T00:00:00Z\",\"flowForgeVersion\":\"0.1.0\"},\"nodes\":[],\"edges\":[]}")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public async Task LoadAsync_InvalidSchemaVersionOrRootShape_ThrowsJsonExceptionAsync(string json)
+    {
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+
+        var action = () => WorkflowSerializer.LoadAsync(stream, CancellationToken.None);
+
+        await action.Should().ThrowAsync<JsonException>();
+    }
+
+    [Fact]
+    public void CreateDocument_MissingNodePosition_ThrowsInvalidOperationException()
+    {
+        var source = new TextDataSourceNode(Guid.NewGuid(), new TextDataSourceConfig("input.txt"));
+        var workflow = new Workflow();
+        workflow.AddNode(source);
+
+        var action = () => WorkflowSerializer.CreateDocument(
+            workflow,
+            new Dictionary<Guid, WorkflowNodePosition>(),
+            new WorkflowMetadata("示例", DateTimeOffset.UnixEpoch, "0.1.0"));
+
+        action.Should().Throw<InvalidOperationException>();
+    }
+
     private static NodeRegistry CreateRegistry()
     {
         var registry = new NodeRegistry();
