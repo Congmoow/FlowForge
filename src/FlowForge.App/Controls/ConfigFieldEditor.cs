@@ -153,7 +153,7 @@ public sealed class ConfigFieldEditor : UserControl
         };
     }
 
-    private static TextBox BuildPasswordBox(ConfigFieldViewModel field)
+    private static StackPanel BuildPasswordBox(ConfigFieldViewModel field)
     {
         var textBox = new TextBox
         {
@@ -165,7 +165,18 @@ public sealed class ConfigFieldEditor : UserControl
             await field.CommitAsync(textBox.Text);
             textBox.Clear();
         };
-        return textBox;
+        var clearButton = new Button { Content = "清除", HorizontalAlignment = HorizontalAlignment.Right };
+        clearButton.Click += async (_, _) =>
+        {
+            await field.ClearSecretAsync();
+            textBox.Clear();
+        };
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Children = { textBox, clearButton },
+        };
     }
 
     private static decimal? ToDecimal(object? value)

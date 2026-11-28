@@ -50,6 +50,21 @@ public sealed class LinuxSecretServiceSecretStoreTests
             "deepseek.default");
     }
 
+    [Fact]
+    public async Task GetAndDeleteSecretAsync_ExitCodeOneWithStderr_ThrowsSecretStoreExceptionAsync()
+    {
+        var runner = new FakeProcessRunner(
+            new ProcessResult(1, string.Empty, "secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY"),
+            new ProcessResult(1, string.Empty, "secret-tool: The name org.freedesktop.secrets was not provided"));
+        var store = new LinuxSecretServiceSecretStore(runner);
+
+        var getAction = async () => await store.GetSecretAsync("deepseek.default");
+        var deleteAction = async () => await store.DeleteSecretAsync("deepseek.default");
+
+        await getAction.Should().ThrowAsync<FlowForge.Core.Abstractions.SecretStoreException>();
+        await deleteAction.Should().ThrowAsync<FlowForge.Core.Abstractions.SecretStoreException>();
+    }
+
     private sealed class FakeProcessRunner(params ProcessResult[] results) : IProcessRunner
     {
         private readonly Queue<ProcessResult> results = new(results);

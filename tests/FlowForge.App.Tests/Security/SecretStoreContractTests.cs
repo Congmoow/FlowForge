@@ -42,6 +42,27 @@ public sealed class SecretStoreContractTests : IDisposable
         SecretStoreFactory.CreateDefault().Should().BeOfType<WindowsDpapiSecretStore>();
     }
 
+    [Fact]
+    public async Task ProcessRunner_HangingCommand_TerminatesProcessAndThrowsTimeoutExceptionAsync()
+    {
+        var runner = new ProcessRunner(TimeSpan.FromMilliseconds(150));
+        var command = OperatingSystem.IsWindows()
+            ? new ProcessCommand("cmd.exe", ["/c", "ping", "-n", "6", "127.0.0.1"])
+            : new ProcessCommand("/bin/sh", ["-c", "sleep 5"]);
+
+        var action = async () => await runner.RunAsync(command);
+
+        await action.Should().ThrowAsync<TimeoutException>();
+    }
+
+    [Fact]
+    public void ProcessRunner_NonPositiveTimeout_ThrowsArgumentOutOfRangeException()
+    {
+        var action = () => new ProcessRunner(TimeSpan.Zero);
+
+        action.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(secretDirectory))
@@ -82,11 +103,28 @@ public sealed class SecretStoreContractTests : IDisposable
         private ProcessResult RunMacOsCommand(ProcessCommand command)
         {
             var operation = command.Arguments[0];
+            if (string.Equals(operation, "-i", StringComparison.Ordinal))
+            {
+                var line = (command.StandardInput ?? string.Empty).Trim();
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    line,
+                    "^add-generic-password -a \"(?<id>(?:\\\\.|[^\"\\\\])*)\" -s \"FlowForge\" -X (?<hex>[0-9a-fA-F]*) -U$");
+                if (!match.Success)
+                {
+                    return new ProcessResult(64, string.Empty, "无效交互式 Keychain 命令。");
+                }
+
+                var interactiveId = match.Groups["id"].Value
+                    .Replace("\\\"", "\"", StringComparison.Ordinal)
+                    .Replace("\\\\", "\\", StringComparison.Ordinal);
+                var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromHexString(match.Groups["hex"].Value));
+                return Write(interactiveId, decoded);
+            }
+
             var secretId = command.Arguments[Array.IndexOf(command.Arguments.ToArray(), "-a") + 1];
             return operation switch
             {
                 "find-generic-password" => Read(secretId, 44),
-                "add-generic-password" => Write(secretId, command.Arguments[Array.IndexOf(command.Arguments.ToArray(), "-w") + 1]),
                 "delete-generic-password" => Delete(secretId, 44),
                 _ => new ProcessResult(64, string.Empty, "未知 Keychain 操作。"),
             };

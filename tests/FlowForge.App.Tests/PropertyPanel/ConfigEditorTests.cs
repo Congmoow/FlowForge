@@ -166,6 +166,102 @@ public sealed class ConfigEditorTests
         node.Config.Should().Be(new TextDataSourceConfig("old.txt"));
     }
 
+    [Fact]
+    public async Task PasswordEditor_ClearSecretAsync_DeletesStoredSecretAndClearsConfigReferenceAsync()
+    {
+        var secrets = new InMemorySecretStore();
+        var registry = NodeRegistry.CreateDefault();
+        var node = registry.GetDefinition("core.llm.openai")
+            .Create(Guid.NewGuid(), new OpenAiLlmNodeConfig());
+        var canvas = new CanvasViewModel(registry);
+        var viewModel = new NodeViewModel(node, registry.GetDefinition(node.TypeId), new Point(0, 0));
+        canvas.Nodes.Add(viewModel);
+        var panel = new PropertyPanelViewModel(canvas, secretStore: secrets);
+        panel.SetSelectedNode(viewModel);
+
+        (await panel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "plain-api-key")).Should().BeTrue();
+        var reference = ((OpenAiLlmNodeConfig)node.Config).ApiKeySecretId;
+        secrets.Values.Should().ContainKey(reference);
+
+        var passwordField = panel.Fields.Single(field => field.IsPassword);
+        (await passwordField.ClearSecretAsync()).Should().BeTrue();
+
+        secrets.Values.Should().NotContainKey(reference);
+        ((OpenAiLlmNodeConfig)node.Config).ApiKeySecretId.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task MainWindow_NewCommandCleansUnsavedSecretsWhileSavePreservesPersistedSecretsAsync()
+    {
+        var secrets = new InMemorySecretStore();
+        var files = new FakeWorkflowFileService { SavedPath = "saved.ffw" };
+        var registry = NodeRegistry.CreateDefault();
+        using var mainWindow = new MainWindowViewModel(
+            new NoOpWorkflowRunner(),
+            files,
+            registry,
+            secretStore: secrets);
+
+        var unsavedNode = new NodeViewModel(
+            registry.GetDefinition("core.llm.openai").Create(Guid.NewGuid(), new OpenAiLlmNodeConfig()),
+            registry.GetDefinition("core.llm.openai"),
+            new Point(0, 0));
+        mainWindow.Canvas.Nodes.Add(unsavedNode);
+        mainWindow.Canvas.SelectNodeCommand.Execute(new SelectNodeRequest(unsavedNode.Id, SelectionGesture.Replace));
+        (await mainWindow.PropertyPanel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "unsaved-secret"))
+            .Should().BeTrue();
+        var unsavedRef = ((OpenAiLlmNodeConfig)unsavedNode.Config).ApiKeySecretId;
+        secrets.Values.Should().ContainKey(unsavedRef);
+
+        await System.Reactive.Threading.Tasks.TaskObservableExtensions.ToTask(mainWindow.NewCommand.Execute());
+        secrets.Values.Should().NotContainKey(unsavedRef);
+
+        var savedNode = new NodeViewModel(
+            registry.GetDefinition("core.llm.openai").Create(Guid.NewGuid(), new OpenAiLlmNodeConfig()),
+            registry.GetDefinition("core.llm.openai"),
+            new Point(0, 0));
+        mainWindow.Canvas.Nodes.Add(savedNode);
+        mainWindow.Canvas.SelectNodeCommand.Execute(new SelectNodeRequest(savedNode.Id, SelectionGesture.Replace));
+        (await mainWindow.PropertyPanel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "saved-secret"))
+            .Should().BeTrue();
+        var savedRef = ((OpenAiLlmNodeConfig)savedNode.Config).ApiKeySecretId;
+
+        await System.Reactive.Threading.Tasks.TaskObservableExtensions.ToTask(mainWindow.SaveCommand.Execute());
+        await System.Reactive.Threading.Tasks.TaskObservableExtensions.ToTask(mainWindow.NewCommand.Execute());
+
+        secrets.Values.Should().ContainKey(savedRef);
+    }
+
+    private sealed class NoOpWorkflowRunner : IWorkflowRunner
+    {
+        public Task RunAsync(
+            FlowForge.Core.Graph.Workflow workflow,
+            IProgress<FlowForge.Core.Execution.NodeExecutionEvent> progress,
+            CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeWorkflowFileService : IWorkflowFileService
+    {
+        public string? SavedPath { get; init; }
+
+        public Task<WorkflowOpenResult?> OpenAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<WorkflowOpenResult?>(null);
+        }
+
+        public Task<string?> SaveAsync(
+            WorkflowDocument document,
+            string? currentPath,
+            bool saveAs,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(SavedPath ?? currentPath);
+        }
+    }
+
     private sealed class FakeFilePickerService : IFilePickerService
     {
         public string? SelectedPath { get; init; }

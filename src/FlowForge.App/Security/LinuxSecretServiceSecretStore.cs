@@ -39,7 +39,7 @@ public sealed class LinuxSecretServiceSecretStore : ISecretStore
             "secret-tool",
             ["lookup", ApplicationAttribute, ApplicationName, SecretIdAttribute, secretId]), cancellationToken).ConfigureAwait(false);
 
-        if (result.ExitCode == ItemNotFoundExitCode)
+        if (result.ExitCode == ItemNotFoundExitCode && string.IsNullOrWhiteSpace(result.StandardError))
         {
             return null;
         }
@@ -72,7 +72,7 @@ public sealed class LinuxSecretServiceSecretStore : ISecretStore
             "secret-tool",
             ["clear", ApplicationAttribute, ApplicationName, SecretIdAttribute, secretId]), cancellationToken).ConfigureAwait(false);
 
-        if (result.ExitCode == ItemNotFoundExitCode)
+        if (result.ExitCode == ItemNotFoundExitCode && string.IsNullOrWhiteSpace(result.StandardError))
         {
             return false;
         }
