@@ -23,8 +23,8 @@ public sealed record PerfRunOptions
     /// <summary>样本采样间隔。</summary>
     public TimeSpan SampleInterval { get; init; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>自动平移循环间隔。</summary>
-    public TimeSpan PanInterval { get; init; } = TimeSpan.FromMilliseconds(16);
+    /// <summary>自动平移循环间隔；与 <see cref="PerfSamplingOptions.PanInterval"/> 保持一致。</summary>
+    public TimeSpan PanInterval { get; init; } = TimeSpan.FromMilliseconds(8);
 
     /// <summary>自动平移速度，单位为 view 像素/秒。</summary>
     public double PanSpeed { get; init; } = 120;

@@ -12,6 +12,7 @@ public sealed class RetainedOperationVisual : Control, IDisposable
 {
     private ICustomDrawOperation operation;
     private ViewportTransform transform;
+    private readonly Action? onOperationRendered;
     private LocalOperation localOperation;
     private bool disposed;
 
@@ -20,14 +21,19 @@ public sealed class RetainedOperationVisual : Control, IDisposable
     /// </summary>
     /// <param name="operation">要承载的不可变绘制操作。</param>
     /// <param name="transform">当前 world/view 变换。</param>
-    public RetainedOperationVisual(ICustomDrawOperation operation, ViewportTransform transform)
+    /// <param name="onOperationRendered">底层绘制操作每次实际执行 Render 时触发的可选回调。</param>
+    public RetainedOperationVisual(
+        ICustomDrawOperation operation,
+        ViewportTransform transform,
+        Action? onOperationRendered = null)
     {
         this.operation = operation ?? throw new ArgumentNullException(nameof(operation));
         this.transform = transform;
+        this.onOperationRendered = onOperationRendered;
         OperationId = ResolveOperationId(operation);
         WorldBounds = operation.Bounds;
         ViewBounds = transform.WorldToView(WorldBounds);
-        localOperation = new LocalOperation(operation, 1);
+        localOperation = new LocalOperation(operation, 1, onOperationRendered);
         IsHitTestVisible = false;
     }
 
@@ -83,7 +89,7 @@ public sealed class RetainedOperationVisual : Control, IDisposable
         ApplyViewportTransform(nextTransform);
         if (operationChanged)
         {
-            localOperation = new LocalOperation(nextOperation, 1);
+            localOperation = new LocalOperation(nextOperation, 1, onOperationRendered);
         }
 
         InvalidateVisual();
@@ -137,11 +143,13 @@ public sealed class RetainedOperationVisual : Control, IDisposable
         private readonly ICustomDrawOperation source;
         private readonly double zoom;
         private readonly Rect sourceBounds;
+        private readonly Action? onRendered;
 
-        public LocalOperation(ICustomDrawOperation source, double zoom)
+        public LocalOperation(ICustomDrawOperation source, double zoom, Action? onRendered)
         {
             this.source = source;
             this.zoom = zoom;
+            this.onRendered = onRendered;
             sourceBounds = source.Bounds;
         }
 
@@ -166,6 +174,8 @@ public sealed class RetainedOperationVisual : Control, IDisposable
             {
                 source.Render(context);
             }
+
+            onRendered?.Invoke();
         }
 
         public bool Equals(ICustomDrawOperation? other)

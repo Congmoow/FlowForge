@@ -55,6 +55,7 @@ public sealed class NodeCanvas : Panel, IDisposable
     private readonly Avalonia.Controls.Canvas sceneLayer;
     private bool disposed;
     private long renderFrameCount;
+    private long sceneOperationRenderCount;
 
     /// <summary>
     /// 画布 ViewModel 属性。
@@ -135,9 +136,14 @@ public sealed class NodeCanvas : Panel, IDisposable
     public int RenderInvalidationVersion { get; private set; }
 
     /// <summary>
-    /// 获取控件实际进入 Render 的累计次数，用于性能采样而不参与数据绑定。
+    /// 获取控件背景层实际进入 Render 的累计次数，用于性能采样而不参与数据绑定。
     /// </summary>
     public long RenderFrameCount => Interlocked.Read(ref renderFrameCount);
+
+    /// <summary>
+    /// 获取节点与连线 retained <see cref="Avalonia.Rendering.SceneGraph.ICustomDrawOperation.Render"/> 实际执行累计次数。
+    /// </summary>
+    public long SceneOperationRenderCount => Interlocked.Read(ref sceneOperationRenderCount);
 
     /// <summary>
     /// 返回执行状态对应的节点边框颜色。
@@ -943,7 +949,7 @@ public sealed class NodeCanvas : Panel, IDisposable
                 continue;
             }
 
-            visual = new RetainedOperationVisual(operation, Viewport.Transform)
+            visual = new RetainedOperationVisual(operation, Viewport.Transform, RecordSceneOperationRender)
             {
                 ZIndex = operation is EdgeDrawOperation ? 0 : 1,
             };
@@ -1062,11 +1068,17 @@ public sealed class NodeCanvas : Panel, IDisposable
     }
 
     /// <summary>
-    /// 将性能采样用的 Render 计数清零。
+    /// 将性能采样用的背景帧计数与节点/连线绘制操作计数清零。
     /// </summary>
     public void ResetRenderFrameCount()
     {
         Interlocked.Exchange(ref renderFrameCount, 0);
+        Interlocked.Exchange(ref sceneOperationRenderCount, 0);
+    }
+
+    internal void RecordSceneOperationRender()
+    {
+        Interlocked.Increment(ref sceneOperationRenderCount);
     }
 
     private sealed class CanvasBackgroundVisual : Control
