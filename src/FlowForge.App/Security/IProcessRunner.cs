@@ -6,10 +6,12 @@ namespace FlowForge.App.Security;
 /// <param name="FileName">要启动的可执行文件名或路径。</param>
 /// <param name="Arguments">按顺序传递给可执行文件的参数。</param>
 /// <param name="StandardInput">可选的标准输入内容。</param>
+/// <param name="Timeout">可选的单次命令超时；为空时使用执行器默认超时。</param>
 public sealed record ProcessCommand(
     string FileName,
     IReadOnlyList<string> Arguments,
-    string? StandardInput = null);
+    string? StandardInput = null,
+    TimeSpan? Timeout = null);
 
 /// <summary>
 /// 表示外部进程执行后的结果。

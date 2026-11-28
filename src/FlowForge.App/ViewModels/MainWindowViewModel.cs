@@ -362,14 +362,14 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         runCancellation?.Cancel();
     }
 
-    private Task NewAsync()
+    private async Task NewAsync()
     {
+        await PropertyPanel.CleanupUnsavedSessionSecretsAsync();
         Canvas.ReplaceContents([], []);
         commandHistory.Clear();
         currentDocument = null;
         CurrentFilePath = null;
         StatusMessage = "已新建工作流。";
-        return Task.CompletedTask;
     }
 
     private async Task OpenAsync()
@@ -383,6 +383,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             }
 
             var candidate = CreateCanvasState(result.Document);
+            await PropertyPanel.CleanupUnsavedSessionSecretsAsync();
             Canvas.ReplaceContents(candidate.Nodes, candidate.Edges);
 
             // 旧文档的撤销项引用已离开画布的节点，切换文档时必须丢弃。
@@ -407,6 +408,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             return;
         }
 
+        PropertyPanel.MarkSessionSecretsPersisted();
         currentDocument = document;
         CurrentFilePath = path;
         StatusMessage = $"已保存 {Path.GetFileName(path)}。";

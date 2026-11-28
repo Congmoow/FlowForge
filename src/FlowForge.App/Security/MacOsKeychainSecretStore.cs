@@ -1,3 +1,4 @@
+using System.Text;
 using FlowForge.Core.Abstractions;
 
 namespace FlowForge.App.Security;
@@ -54,11 +55,19 @@ public sealed class MacOsKeychainSecretStore : ISecretStore
     {
         ValidateSecretId(secretId);
         ArgumentNullException.ThrowIfNull(secretValue);
-        var result = await processRunner.RunAsync(new ProcessCommand(
-            "security",
-            ["add-generic-password", "-a", secretId, "-s", ServiceName, "-w", secretValue, "-U"]), cancellationToken).ConfigureAwait(false);
 
-        EnsureSuccess(result, secretId, "写入");
+        // 通过 security -i 交互模式与 -X 十六进制编码经标准输入写入，避免密钥出现在进程命令行参数中。
+        var hexSecret = Convert.ToHexString(Encoding.UTF8.GetBytes(secretValue)).ToLowerInvariant();
+        var interactiveCommand =
+            $"add-generic-password -a {QuoteInteractiveArgument(secretId)} -s {QuoteInteractiveArgument(ServiceName)} -X {hexSecret} -U\n";
+        var result = await processRunner.RunAsync(
+            new ProcessCommand("security", ["-i"], interactiveCommand),
+            cancellationToken).ConfigureAwait(false);
+
+        if (result.ExitCode != 0 || !string.IsNullOrWhiteSpace(result.StandardError))
+        {
+            throw new SecretStoreException($"无法通过 macOS Keychain 写入密钥引用 {secretId}。");
+        }
     }
 
     /// <inheritdoc />
@@ -81,6 +90,17 @@ public sealed class MacOsKeychainSecretStore : ISecretStore
     private static void ValidateSecretId(string secretId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(secretId);
+        if (secretId.Any(character => character is '\r' or '\n' or '\0'))
+        {
+            throw new ArgumentException("密钥引用不能包含换行或空字符。", nameof(secretId));
+        }
+    }
+
+    private static string QuoteInteractiveArgument(string value)
+    {
+        var escaped = value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal);
+        return $"\"{escaped}\"";
     }
 
     private static void EnsureSuccess(ProcessResult result, string secretId, string operation)

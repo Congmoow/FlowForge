@@ -78,9 +78,14 @@ public sealed class ConfigDescriptor
     /// <param name="config">当前配置实例。</param>
     /// <param name="propertyName">要替换的属性名。</param>
     /// <param name="rawValue">来自编辑器的原始值。</param>
+    /// <param name="allowEmptyRequired">清除密钥引用等场景下允许清空必填字符串字段。</param>
     /// <returns>新的配置实例；原实例不会被修改。</returns>
     /// <exception cref="ConfigValidationException">属性不存在、类型转换或字段校验失败。</exception>
-    public INodeConfig CreateUpdatedConfig(INodeConfig config, string propertyName, object? rawValue)
+    public INodeConfig CreateUpdatedConfig(
+        INodeConfig config,
+        string propertyName,
+        object? rawValue,
+        bool allowEmptyRequired = false)
     {
         ArgumentNullException.ThrowIfNull(config);
         if (!ConfigType.IsInstanceOfType(config))
@@ -93,7 +98,7 @@ public sealed class ConfigDescriptor
             throw new ConfigValidationException($"配置属性 {propertyName} 不存在或未声明编辑元数据。");
         }
 
-        var value = ConvertValue(field, rawValue);
+        var value = ConvertValue(field, rawValue, allowEmptyRequired);
         var constructor = ConfigType
             .GetConstructors(BindingFlags.Instance | BindingFlags.Public)
             .OrderByDescending(candidate => candidate.GetParameters().Length)
@@ -132,20 +137,21 @@ public sealed class ConfigDescriptor
         }
     }
 
-    private static object? ConvertValue(ConfigFieldDescriptor field, object? rawValue)
+    private static object? ConvertValue(ConfigFieldDescriptor field, object? rawValue, bool allowEmptyRequired)
     {
         if (rawValue is JsonElement element)
         {
             rawValue = element.Deserialize(field.PropertyType, WorkflowJsonSerializerOptions.Default);
         }
 
-        if (rawValue is string text && field.Required && string.IsNullOrWhiteSpace(text))
+        var enforceRequired = field.Required && !allowEmptyRequired;
+        if (rawValue is string text && enforceRequired && string.IsNullOrWhiteSpace(text))
         {
             throw new ConfigValidationException($"属性 {field.PropertyName} 不能为空。");
         }
 
         var value = ConvertToType(rawValue, field.PropertyType, field.PropertyName);
-        if (field.Required && (value is null || value is string convertedText && string.IsNullOrWhiteSpace(convertedText)))
+        if (enforceRequired && (value is null || value is string convertedText && string.IsNullOrWhiteSpace(convertedText)))
         {
             throw new ConfigValidationException($"属性 {field.PropertyName} 不能为空。");
         }

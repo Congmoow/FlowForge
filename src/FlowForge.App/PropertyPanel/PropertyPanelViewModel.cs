@@ -17,6 +17,7 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
     private readonly CommandHistory commandHistory;
     private readonly ISecretStore secretStore;
     private readonly IFilePickerService filePickerService;
+    private readonly HashSet<string> sessionCreatedSecretIds = new(StringComparer.Ordinal);
     private ConfigDescriptor? descriptor;
     private bool isDisposed;
 
@@ -101,6 +102,11 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
                     node,
                     boundDescriptor,
                     field.PropertyName,
+                    cancellationToken),
+                cancellationToken => ClearSecretForNodeAsync(
+                    node,
+                    boundDescriptor,
+                    field.PropertyName,
                     cancellationToken));
             Fields.Add(fieldViewModel);
         }
@@ -154,6 +160,60 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>
+    /// 清除指定密码字段在系统密钥存储中的条目，并清空节点配置中的密钥引用。
+    /// </summary>
+    /// <param name="propertyName">密码配置属性名。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>清除并提交成功时返回 <see langword="true"/>。</returns>
+    public Task<bool> ClearSecretAsync(
+        string propertyName,
+        CancellationToken cancellationToken = default)
+    {
+        return ClearSecretForNodeAsync(SelectedNode, descriptor, propertyName, cancellationToken);
+    }
+
+    /// <summary>
+    /// 将当前会话新分配的密钥引用标记为已随工作流文件持久化，避免切换文档时误删。
+    /// </summary>
+    public void MarkSessionSecretsPersisted()
+    {
+        sessionCreatedSecretIds.Clear();
+    }
+
+    /// <summary>
+    /// 清理当前未保存会话中新分配的孤儿密钥引用，不影响已持久化到磁盘工作流的密钥。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>成功删除的孤儿密钥数量。</returns>
+    public async Task<int> CleanupUnsavedSessionSecretsAsync(CancellationToken cancellationToken = default)
+    {
+        var candidates = sessionCreatedSecretIds.ToArray();
+        var deletedCount = 0;
+        foreach (var secretId in candidates)
+        {
+            try
+            {
+                if (await secretStore.DeleteSecretAsync(secretId, cancellationToken).ConfigureAwait(false))
+                {
+                    deletedCount++;
+                }
+
+                sessionCreatedSecretIds.Remove(secretId);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error)
+            {
+                Trace.TraceWarning("清理未保存会话密钥 {0} 失败：{1} - {2}", secretId, error.GetType().Name, error.Message);
+            }
+        }
+
+        return deletedCount;
+    }
+
+    /// <summary>
     /// 针对调用开始时确定的目标节点提交配置字段。
     /// 目标节点在 await 前被捕获，因此异步期间切换选中节点不会把修改写到其他节点。
     /// </summary>
@@ -182,9 +242,10 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
 
             var oldConfig = targetNode.Config;
             var existingReference = field.GetValue(oldConfig) as string;
-            var secretReference = string.IsNullOrWhiteSpace(existingReference)
+            var allocatedNewReference = string.IsNullOrWhiteSpace(existingReference);
+            var secretReference = allocatedNewReference
                 ? $"secret:{targetNode.Id:N}:{propertyName}"
-                : existingReference;
+                : existingReference!;
             try
             {
                 await secretStore.SetSecretAsync(secretReference, secretValue, cancellationToken)
@@ -195,11 +256,16 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
                 ErrorMessage = "密钥保存已取消。";
                 return false;
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                Trace.TraceError("属性面板密钥保存失败。");
+                Trace.TraceError("属性面板密钥保存失败：{0} - {1}", error.GetType().Name, error.Message);
                 ErrorMessage = "密钥保存失败。";
                 return false;
+            }
+
+            if (allocatedNewReference)
+            {
+                sessionCreatedSecretIds.Add(secretReference);
             }
 
             return EditPropertyCore(targetNode, targetDescriptor, propertyName, secretReference);
@@ -207,6 +273,50 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
         return EditPropertyCore(targetNode, targetDescriptor, propertyName, rawValue);
+    }
+
+    private async Task<bool> ClearSecretForNodeAsync(
+        NodeViewModel? targetNode,
+        ConfigDescriptor? targetDescriptor,
+        string propertyName,
+        CancellationToken cancellationToken)
+    {
+        if (targetNode is null || targetDescriptor is null
+            || !targetDescriptor.TryGetField(propertyName, out var field)
+            || field is null
+            || !string.Equals(field.Editor, "Password", StringComparison.Ordinal))
+        {
+            ErrorMessage = $"属性 {propertyName} 不是密码字段。";
+            return false;
+        }
+
+        var existingReference = field.GetValue(targetNode.Config) as string;
+        if (!string.IsNullOrWhiteSpace(existingReference))
+        {
+            try
+            {
+                await secretStore.DeleteSecretAsync(existingReference, cancellationToken).ConfigureAwait(false);
+                sessionCreatedSecretIds.Remove(existingReference);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                ErrorMessage = "密钥删除已取消。";
+                return false;
+            }
+            catch (Exception error)
+            {
+                Trace.TraceError("属性面板密钥删除失败：{0} - {1}", error.GetType().Name, error.Message);
+                ErrorMessage = "密钥删除失败。";
+                return false;
+            }
+        }
+
+        return EditPropertyCore(
+            targetNode,
+            targetDescriptor,
+            propertyName,
+            string.Empty,
+            allowEmptyRequired: true);
     }
 
     private async Task<bool> PickFileForNodeAsync(
@@ -240,7 +350,8 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
         NodeViewModel? targetNode,
         ConfigDescriptor? targetDescriptor,
         string propertyName,
-        object? rawValue)
+        object? rawValue,
+        bool allowEmptyRequired = false)
     {
         ErrorMessage = null;
         if (targetNode is null || targetDescriptor is null)
@@ -252,7 +363,11 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
         try
         {
             var oldConfig = targetNode.Config;
-            var newConfig = targetDescriptor.CreateUpdatedConfig(oldConfig, propertyName, rawValue);
+            var newConfig = targetDescriptor.CreateUpdatedConfig(
+                oldConfig,
+                propertyName,
+                rawValue,
+                allowEmptyRequired);
 
             // setter 必须绑定到具体节点实例，而不是可变的 SelectedNode：
             // 否则改选其他节点或取消选择后再撤销，会把旧配置写到错误节点或触发空引用。
@@ -378,13 +493,16 @@ public sealed class ConfigFieldViewModel : ReactiveObject
 
     private Func<object?, CancellationToken, Task<bool>>? commitHandler;
     private Func<CancellationToken, Task<bool>>? pickFileHandler;
+    private Func<CancellationToken, Task<bool>>? clearSecretHandler;
 
     internal void Configure(
         Func<object?, CancellationToken, Task<bool>> commitHandler,
-        Func<CancellationToken, Task<bool>> pickFileHandler)
+        Func<CancellationToken, Task<bool>> pickFileHandler,
+        Func<CancellationToken, Task<bool>>? clearSecretHandler = null)
     {
         this.commitHandler = commitHandler;
         this.pickFileHandler = pickFileHandler;
+        this.clearSecretHandler = clearSecretHandler;
     }
 
     /// <summary>
@@ -410,6 +528,18 @@ public sealed class ConfigFieldViewModel : ReactiveObject
         return pickFileHandler is null
             ? Task.FromResult(false)
             : pickFileHandler(cancellationToken);
+    }
+
+    /// <summary>
+    /// 清除密码字段的密钥存储条目与配置引用。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>清除是否成功。</returns>
+    public Task<bool> ClearSecretAsync(CancellationToken cancellationToken = default)
+    {
+        return clearSecretHandler is null
+            ? Task.FromResult(false)
+            : clearSecretHandler(cancellationToken);
     }
 }
 
