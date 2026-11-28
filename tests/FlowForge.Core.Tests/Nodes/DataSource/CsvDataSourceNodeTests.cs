@@ -111,4 +111,69 @@ public sealed class CsvDataSourceNodeTests
         await action.Should().ThrowAsync<OperationCanceledException>();
         context.WriteCount.Should().Be(0);
     }
+
+    [Fact]
+    public async Task ReadRowsStreamAsync_ValidCsv_StreamsRowsLazilyAsync()
+    {
+        await using var file = await TemporaryFile.CreateAsync("id,name\r\n1,Alice\r\n2,Bob\r\n3,Carol");
+        var node = new CsvDataSourceNode(new CsvDataSourceConfig(file.Path));
+        var rows = new List<Dictionary<string, string>>();
+
+        await foreach (var row in node.ReadRowsStreamAsync(CancellationToken.None))
+        {
+            rows.Add(row);
+        }
+
+        rows.Should().HaveCount(3);
+        rows.Select(row => row["name"]).Should().Equal("Alice", "Bob", "Carol");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PositiveBatchSize_StreamsBatchesEndToEndWithBoundedBackpressureAsync()
+    {
+        await using var file = await TemporaryFile.CreateAsync("id,name\r\n1,Alice\r\n2,Bob\r\n3,Carol\r\n4,Dave\r\n5,Eve");
+        var csv = new CsvDataSourceNode(new CsvDataSourceConfig(file.Path, HasHeader: true, Delimiter: ',', BatchSize: 2));
+        var foreachNode = new FlowForge.Core.Nodes.Transform.ForeachNode();
+        using var writer = new StringWriter();
+        var console = new FlowForge.Core.Nodes.Sink.ConsoleSinkNode(writer);
+        var workflow = new FlowForge.Core.Graph.Workflow();
+        workflow.AddNode(csv);
+        workflow.AddNode(foreachNode);
+        workflow.AddNode(console);
+        workflow.AddEdge(new FlowForge.Core.Graph.WorkflowEdge(
+            Guid.NewGuid(),
+            csv.Id,
+            csv.RowsOutput.Id,
+            foreachNode.Id,
+            foreachNode.ItemsInput.Id));
+        workflow.AddEdge(new FlowForge.Core.Graph.WorkflowEdge(
+            Guid.NewGuid(),
+            foreachNode.Id,
+            foreachNode.ItemOutput.Id,
+            console.Id,
+            console.ValueInput.Id));
+
+        var scheduler = new FlowForge.Core.Execution.WorkflowScheduler(
+            new FlowForge.Core.Execution.ExecutionOptions { ChannelCapacity = 1 });
+        await scheduler.ExecuteAsync(workflow, progress: null, CancellationToken.None);
+
+        var lines = writer.ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCount(5);
+        lines[0].Should().Contain("\"name\":\"Alice\"");
+        lines[4].Should().Contain("\"name\":\"Eve\"");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_EmptyCsvWithBatchSize_WritesSingleEmptyBatchAsync()
+    {
+        await using var file = await TemporaryFile.CreateAsync(string.Empty);
+        var csv = new CsvDataSourceNode(new CsvDataSourceConfig(file.Path, HasHeader: true, Delimiter: ',', BatchSize: 2));
+        var context = new TestExecutionContext();
+
+        await csv.ExecuteAsync(context, CancellationToken.None);
+
+        context.WriteCount.Should().Be(1);
+        context.GetOutput(csv.RowsOutput).Should().BeEmpty();
+    }
 }

@@ -15,22 +15,49 @@ public sealed class ChannelEdgeRouter
     private readonly IReadOnlyDictionary<Guid, Channel<object?>> _channels;
 
     /// <summary>
-    /// 根据工作流当前节点和边创建独立路由快照。
+    /// 根据工作流当前节点和边，使用默认执行选项创建独立路由快照。
     /// </summary>
     /// <param name="workflow">要路由的工作流。</param>
     public ChannelEdgeRouter(Workflow workflow)
+        : this(workflow, ExecutionOptions.Default)
+    {
+    }
+
+    /// <summary>
+    /// 根据工作流当前节点、边和执行选项创建独立路由快照。
+    /// </summary>
+    /// <param name="workflow">要路由的工作流。</param>
+    /// <param name="options">控制 Channel 有界容量与背压策略的执行选项。</param>
+    public ChannelEdgeRouter(Workflow workflow, ExecutionOptions options)
     {
         ArgumentNullException.ThrowIfNull(workflow);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
 
         _nodes = workflow.Nodes.ToDictionary(node => node.Id);
         _edges = workflow.Edges.ToArray();
         _channels = _edges.ToDictionary(
             edge => edge.Id,
-            _ => Channel.CreateUnbounded<object?>(new UnboundedChannelOptions
+            _ => CreateEdgeChannel(options.ChannelCapacity));
+    }
+
+    private static Channel<object?> CreateEdgeChannel(int? capacity)
+    {
+        if (capacity is { } boundedCapacity)
+        {
+            return Channel.CreateBounded<object?>(new BoundedChannelOptions(boundedCapacity)
             {
+                FullMode = BoundedChannelFullMode.Wait,
                 SingleReader = true,
                 SingleWriter = true,
-            }));
+            });
+        }
+
+        return Channel.CreateUnbounded<object?>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = true,
+        });
     }
 
     /// <summary>

@@ -9,14 +9,28 @@ namespace FlowForge.Core.Execution;
 /// </summary>
 public sealed class WorkflowScheduler
 {
+    private readonly ExecutionOptions _options;
     private readonly Func<Workflow, ChannelEdgeRouter> _routerFactory;
 
     /// <summary>
-    /// 初始化工作流调度器。
+    /// 使用默认执行选项初始化工作流调度器。
     /// </summary>
     public WorkflowScheduler()
+        : this(ExecutionOptions.Default)
     {
-        _routerFactory = static workflow => new ChannelEdgeRouter(workflow);
+    }
+
+    /// <summary>
+    /// 使用指定执行选项初始化工作流调度器。
+    /// </summary>
+    /// <param name="options">执行背压、超时与取消宽限选项。</param>
+    public WorkflowScheduler(ExecutionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+
+        _options = options;
+        _routerFactory = workflow => new ChannelEdgeRouter(workflow, _options);
     }
 
     /// <summary>

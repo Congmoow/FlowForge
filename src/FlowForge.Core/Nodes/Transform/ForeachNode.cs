@@ -100,16 +100,18 @@ public sealed class ForeachNode : INode
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
-        var items = await ctx.ReadAsync(ItemsInput, ct).ConfigureAwait(false);
-        if (items is null)
+        await foreach (var items in ctx.ReadAllAsync(ItemsInput, ct).ConfigureAwait(false))
         {
-            return;
-        }
+            if (items is null)
+            {
+                continue;
+            }
 
-        foreach (var item in items)
-        {
-            ct.ThrowIfCancellationRequested();
-            await ctx.WriteAsync(ItemOutput, item, ct).ConfigureAwait(false);
+            foreach (var item in items)
+            {
+                ct.ThrowIfCancellationRequested();
+                await ctx.WriteAsync(ItemOutput, item, ct).ConfigureAwait(false);
+            }
         }
     }
 }

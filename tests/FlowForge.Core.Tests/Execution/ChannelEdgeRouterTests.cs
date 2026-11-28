@@ -189,6 +189,68 @@ public sealed class ChannelEdgeRouterTests
         await foreignRead.Should().ThrowAsync<ExecutionPortException>();
     }
 
+    [Fact]
+    public async Task WriteAsync_BoundedChannelFull_AppliesBackpressureUntilConsumedAsync()
+    {
+        var sourceOutput = new TestPort<string>("output", "输出");
+        var targetInput = new TestPort<string>("input", "输入");
+        var source = CreateNode(outputs: [sourceOutput]);
+        var target = CreateNode(inputs: [targetInput]);
+        var workflow = new Workflow();
+        workflow.AddNode(source);
+        workflow.AddNode(target);
+        workflow.AddEdge(CreateEdge(source, sourceOutput, target, targetInput));
+        var router = new ChannelEdgeRouter(workflow, new ExecutionOptions { ChannelCapacity = 1 });
+        var sourceContext = router.CreateExecutionContext(source.Id);
+        var targetContext = router.CreateExecutionContext(target.Id);
+
+        await sourceContext.WriteAsync(sourceOutput, "first", CancellationToken.None);
+        var blockedWrite = sourceContext.WriteAsync(sourceOutput, "second", CancellationToken.None).AsTask();
+        await Task.Delay(30);
+
+        blockedWrite.IsCompleted.Should().BeFalse();
+
+        (await targetContext.ReadAsync(targetInput, CancellationToken.None)).Should().Be("first");
+        await blockedWrite.WaitAsync(TimeSpan.FromSeconds(1));
+        (await targetContext.ReadAsync(targetInput, CancellationToken.None)).Should().Be("second");
+    }
+
+    [Fact]
+    public async Task WriteAsync_CancelledWhileBlockedByBackpressure_ThrowsOperationCanceledAsync()
+    {
+        var sourceOutput = new TestPort<string>("output", "输出");
+        var targetInput = new TestPort<string>("input", "输入");
+        var source = CreateNode(outputs: [sourceOutput]);
+        var target = CreateNode(inputs: [targetInput]);
+        var workflow = new Workflow();
+        workflow.AddNode(source);
+        workflow.AddNode(target);
+        workflow.AddEdge(CreateEdge(source, sourceOutput, target, targetInput));
+        var router = new ChannelEdgeRouter(workflow, new ExecutionOptions { ChannelCapacity = 1 });
+        var sourceContext = router.CreateExecutionContext(source.Id);
+        await sourceContext.WriteAsync(sourceOutput, "first", CancellationToken.None);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        var action = async () => await sourceContext.WriteAsync(sourceOutput, "second", cancellation.Token);
+
+        await action.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void ExecutionOptions_InvalidValues_ThrowArgumentOutOfRangeException()
+    {
+        var workflow = new Workflow();
+        var zeroCapacity = () => new ChannelEdgeRouter(workflow, new ExecutionOptions { ChannelCapacity = 0 });
+        var zeroTimeout = () => new ExecutionOptions { NodeTimeout = TimeSpan.Zero }.Validate();
+        var zeroGrace = () => new ExecutionOptions { CancellationGracePeriod = TimeSpan.Zero }.Validate();
+        var unbounded = () => new ChannelEdgeRouter(workflow, new ExecutionOptions { ChannelCapacity = null });
+
+        zeroCapacity.Should().Throw<ArgumentOutOfRangeException>();
+        zeroTimeout.Should().Throw<ArgumentOutOfRangeException>();
+        zeroGrace.Should().Throw<ArgumentOutOfRangeException>();
+        unbounded.Should().NotThrow();
+    }
+
     private static ChannelEdgeRouter CreateRouter(params object[] elements)
     {
         var workflow = new Workflow();
