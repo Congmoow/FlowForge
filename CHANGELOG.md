@@ -6,6 +6,20 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 修复属性面板撤销命令绑定可变 `SelectedNode` 导致的写错节点配置与空引用异常，并在异步保存密钥/选择文件前捕获目标节点。
+- 修复新建/打开工作流后 `NodeCanvas` 未对账 `Reset` 前节点订阅及未清空命令历史导致的幽灵节点渲染问题。
+- 修正 Release workflow 归档名称匹配，并支持对既有 tag 手动触发发布流程。
+
+### Changed
+
+- 为 `.github/workflows/release.yml` 增加三平台构建与测试前置门禁（`verify` job），阻止测试失败的 tag 进入打包与发布。
+- 新增 `eng/run-perf-sample.ps1` 并在 README 与性能报告中补全 `FLOWFORGE_PERF_CPU`、`FLOWFORGE_PERF_GPU`、`DOTNET_SDK_VERSION` 和 `--commit` 元数据注入说明。
+- 在 README、性能报告与 ADR-0006 中补充 `7764672` 对应 `main` 侧等价提交 `86b9068` 的说明，并同步修正 `AGENTS.md`/`CLAUDE.md` 中 `ADR-0003` 的文件名引用。
+
+## [0.1.0] - 2026-08-05
+
 ### Added
 
 - 初始化 FlowForge 仓库骨架、解决方案结构与测试项目。
@@ -25,4 +39,4 @@
 - 完成 Stage 6 收尾文档：重写 README，补齐架构、节点协议、工作流 schema 和 ADR-0006。
 - 新增真实 Avalonia 窗口的 30 秒 GIF/MP4 演示、日志提取分类样例及端到端集成测试。
 - 新增 Windows/macOS/Linux 构建矩阵、tag Release 流程、Issue 模板和 PR 模板。
-- 归档最终 commit `7764672` 的 100/250/500/1000 节点 Release 性能 JSON 与 1000 节点截图；四档平均 FPS 和 WorkingSet64 均通过门禁。
+- 归档最终 commit `7764672`（`main` 侧等价提交 `86b9068`）的 100/250/500/1000 节点 Release 性能 JSON 与 1000 节点截图；四档平均 FPS 和 WorkingSet64 均通过门禁。
