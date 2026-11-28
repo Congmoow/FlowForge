@@ -35,13 +35,27 @@
   <p class="note">如果 Chart.js CDN 不可用，下面的静态表仍完整保留测量结果。</p>
   <table>
     <thead>
-      <tr><th>节点数</th><th>样本数</th><th>平均 FPS</th><th>峰值 WorkingSet64（bytes）</th><th>峰值（MiB）</th><th>阈值</th><th>原始 JSON</th></tr>
+      <tr><th>节点数</th><th>样本数</th><th>平均 FPS</th><th>中位数 FPS</th><th>P95 FPS</th><th>1% low FPS</th><th>峰值 WorkingSet64（bytes）</th><th>峰值（MiB）</th><th>阈值</th><th>原始 JSON</th></tr>
     </thead>
     <tbody>
-      <tr><td>100</td><td>30</td><td>57.968</td><td>283795456</td><td>270.65</td><td class="pass">FPS / 内存通过</td><td><a href="fps-100-7764672.json">fps-100-7764672.json</a></td></tr>
-      <tr><td>250</td><td>30</td><td>59.904</td><td>294084608</td><td>280.46</td><td class="pass">FPS / 内存通过</td><td><a href="fps-250-7764672.json">fps-250-7764672.json</a></td></tr>
-      <tr><td>500</td><td>30</td><td>56.667</td><td>291090432</td><td>277.61</td><td class="pass">FPS / 内存通过</td><td><a href="fps-500-7764672.json">fps-500-7764672.json</a></td></tr>
-      <tr><td>1000</td><td>30</td><td>59.931</td><td>299520000</td><td>285.64</td><td class="pass">FPS / 内存通过</td><td><a href="fps-1000-7764672.json">fps-1000-7764672.json</a></td></tr>
+      <tr><td>100</td><td>30</td><td>57.968</td><td>58.679</td><td>60.929</td><td>53.241</td><td>283795456</td><td>270.65</td><td class="pass">FPS / 内存通过</td><td><a href="fps-100-7764672.json">fps-100-7764672.json</a></td></tr>
+      <tr><td>250</td><td>30</td><td>59.904</td><td>60.211</td><td>66.623</td><td>54.597</td><td>294084608</td><td>280.46</td><td class="pass">FPS / 内存通过</td><td><a href="fps-250-7764672.json">fps-250-7764672.json</a></td></tr>
+      <tr><td>500</td><td>30</td><td>56.667</td><td>56.954</td><td>59.927</td><td>50.543</td><td>291090432</td><td>277.61</td><td class="pass">FPS / 内存通过</td><td><a href="fps-500-7764672.json">fps-500-7764672.json</a></td></tr>
+      <tr><td>1000</td><td>30</td><td>59.931</td><td>59.946</td><td>63.886</td><td>54.516</td><td>299520000</td><td>285.64</td><td class="pass">FPS / 内存通过</td><td><a href="fps-1000-7764672.json">fps-1000-7764672.json</a></td></tr>
+    </tbody>
+  </table>
+
+  <h2>三代采样 13% 差异与指标边界</h2>
+  <p class="note">仓库同时保留了三代 1000 节点采样（<code>75d670d</code> 平均 <code>68.997</code> → <code>b0005bf</code> <code>68.216</code> → <code>7764672</code> <code>59.931</code>）。差值源于 <code>4b6dc45</code>（将自动平移改为按场景 <code>WorldBounds</code> 有界往返，避免视口漂出场景导致可见节点趋近 0）与 <code>00e5e23</code>（修正 retained visual 布局位置），因此第三代是更保守、有效的真实负载。此外背景层 <code>RenderFrameCount</code> 受 8ms 平移节拍自限速，自 <code>139cbec</code> 起采样器同步记录节点/连线 <code>ICustomDrawOperation.Render</code> 次数（<code>renderedSceneOperations</code>）及中位数 / P95 / 1% low / 标准差。</p>
+
+  <h2>冷启动与 100 节点工作流加载实测（commit <code>139cbec</code>）</h2>
+  <table>
+    <thead>
+      <tr><th>预算项</th><th>目标</th><th>实测结果</th><th>阈值</th><th>原始 JSON</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Windows Release 冷启动到窗口可交互</td><td>&lt; 1500 ms</td><td>初始化 865.87 ms / 窗口 Opened 1029.78 ms（WorkingSet64 123.12 MiB）</td><td class="pass">通过</td><td><a href="startup-139cbec.json">startup-139cbec.json</a></td></tr>
+      <tr><td>100 节点 .ffw 完整磁盘加载（含迁移与边校验）</td><td>&lt; 200 ms</td><td>冷加载 26.59 ms / 10 次稳态中位数 3.07 ms（最大 3.79 ms）</td><td class="pass">通过</td><td><a href="load-100-139cbec.json">load-100-139cbec.json</a></td></tr>
     </tbody>
   </table>
 

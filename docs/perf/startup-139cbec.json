@@ -1,0 +1,20 @@
+{
+  "timestamp": "2026-11-28T12:04:24.6134516+00:00",
+  "frameworkInitializationMs": 865.8746,
+  "windowOpenedMs": 1029.7799,
+  "budgetMs": 1500,
+  "workingSetBytes": 129097728,
+  "metadata": {
+    "commit": "139cbec",
+    "windowWidth": 1200,
+    "windowHeight": 760,
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "gpu": "GameViewer Virtual Display Adapter; MuMu Virtual Display Adapter; Intel(R) UHD Graphics",
+    "operatingSystem": "Microsoft Windows 10.0.26300",
+    "dotnetSdk": "8.0.302",
+    "dotnetRuntime": ".NET 8.0.7",
+    "runtimeIdentifier": "win-x64",
+    "avaloniaVersion": "11.2.3.0"
+  },
+  "passed": true
+}

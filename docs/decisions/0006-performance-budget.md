@@ -39,4 +39,10 @@ FlowForge 是面向作品集展示的桌面应用。性能目标不能只依靠�
 
 ## Validation
 
-当前仓库最终 Release 性能报告记录了 commit `7764672`（`stage/6-polish-and-release` 采样提交，对应 `main` 侧树内容一致的 rebase 等价提交 `86b9068`）的 1000 节点平均 FPS `59.931`、峰值 `WorkingSet64` `299,520,000` bytes；100/250/500/1000 四档原始数据见 [`docs/perf/fps-vs-node-count.html`](../perf/fps-vs-node-count.html)。这些数据证明该次真实窗口采样的 FPS 和内存预算通过，但不替代启动时间、工作流加载时间、LLM 首次响应和跨平台 GUI 启动的单独验证。
+1. **1000 节点画布平移 FPS 与内存**（commit `7764672`，`stage/6-polish-and-release` 采样提交，对应 `main` 侧树内容一致的 rebase 等价提交 `86b9068`）：1000 节点平均 FPS `59.931`（中位数 `59.946`、P95 `63.886`、1% low `54.516`）、峰值 `WorkingSet64` `299,520,000` bytes；100/250/500/1000 四档原始数据见 [`docs/perf/fps-vs-node-count.html`](../perf/fps-vs-node-count.html)。
+2. **三代采样 13% FPS 差异说明（`75d670d` `68.997` → `b0005bf` `68.216` → `7764672` `59.931`）**：git 历史表明，`b0005bf` 之后的 `4b6dc45`（`fix(perf): keep stress nodes inside viewport`）将自动平移由无边界单向漂移改为按场景 `WorldBounds` 往返边界限制，且 `00e5e23` 修正了 retained visual 的真实 world 坐标布局。早期两代在采样后期视口漂出节点区域导致可见图元趋近 0 而抬高了 FPS；第三代始终保持视口内有可见节点，因此 `59.931` 是更保守、更贴近真实交互的基线，而非渲染退化。
+3. **FPS 采样口径与指标升级**：`NodeCanvas.RenderFrameCount` 统计背景层 Render 且受 8ms 平移节拍自限速，不能单独解读为渲染余量。自 commit `139cbec` 起，采样器同时记录节点/连线 `ICustomDrawOperation.Render` 实际执行次数（`renderedSceneOperations`），并在 `PerfRunResult` 中输出中位数、P95、1% low 与标准差。
+4. **冷启动与 100 节点工作流加载**（Windows Release 实机实测，commit `139cbec`）：
+   - 冷启动探针（`--startup-probe`，[`docs/perf/startup-139cbec.json`](../perf/startup-139cbec.json)）：`App.OnFrameworkInitializationCompleted` 耗时 `865.87 ms`，真实 1200×760 窗口 `Opened` 可交互耗时 `1029.78 ms`（预算 `< 1500 ms` 通过，`WorkingSet64` `129,097,728` bytes）。
+   - 100 节点 `.ffw` 完整磁盘加载探针（`--load-probe`，[`docs/perf/load-100-139cbec.json`](../perf/load-100-139cbec.json)，100 节点 + 99 条强类型边，含磁盘读取、`WorkflowMigrator`、`NodeRegistry` 构造与边校验）：冷加载 `26.59 ms`，10 次稳态中位数 `3.07 ms`（最大 `3.79 ms`，预算 `< 200 ms` 通过）。
+5. **未验证边界**：LLM 节点本地首次响应延迟与 macOS/Linux 真实 GUI 窗口启动仍未完成真机采样，继续标记为未验证。
