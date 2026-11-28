@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Media;
@@ -15,21 +16,32 @@ public sealed class PerfHudControl : Border
     /// </summary>
     public PerfHudControl()
     {
-        Background = new SolidColorBrush(Color.Parse("#E6F1F8FF"));
-        BorderBrush = new SolidColorBrush(Color.Parse("#8094A9BF"));
-        BorderThickness = new Avalonia.Thickness(1);
-        CornerRadius = new Avalonia.CornerRadius(6);
-        Padding = new Avalonia.Thickness(10, 8);
+        Background = new SolidColorBrush(Color.Parse("#EBFFFFFF"));
+        BorderBrush = new SolidColorBrush(Color.Parse("#CBD5E1"));
+        BorderThickness = new Thickness(1);
+        CornerRadius = new CornerRadius(10);
+        Padding = new Thickness(12, 9);
+        BoxShadow = new BoxShadows(new BoxShadow
+        {
+            OffsetX = 0,
+            OffsetY = 6,
+            Blur = 18,
+            Spread = 0,
+            Color = Color.Parse("#1A0F172A"),
+        });
         IsHitTestVisible = false;
         IsVisible = false;
+        Classes.Add("perf-hud");
 
         var presenter = new TextBlock
         {
-            Foreground = new SolidColorBrush(Color.Parse("#172033")),
-            FontFamily = "Consolas, Menlo, monospace",
-            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.Parse("#1E293B")),
+            FontFamily = "Cascadia Code, Consolas, Menlo, monospace",
+            FontSize = 11.5,
+            LineHeight = 17,
             TextWrapping = TextWrapping.NoWrap,
         };
+        presenter.Classes.Add("perf-hud-text");
         presenter.Bind(TextBlock.TextProperty, new Binding(nameof(PerfHudViewModel.DisplayText)));
         Bind(IsVisibleProperty, new Binding(nameof(PerfHudViewModel.IsVisible)));
         Child = presenter;

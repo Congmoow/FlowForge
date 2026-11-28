@@ -1,0 +1,142 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 全局矢量图标路径 -->
+    <StreamGeometry x:Key="IconBrandFlow">M4,6A3,3 0 0,1 7,3A3,3 0 0,1 10,6A3,3 0 0,1 7,9A3,3 0 0,1 4,6M14,18A3,3 0 0,1 17,15A3,3 0 0,1 20,18A3,3 0 0,1 17,21A3,3 0 0,1 14,18M15,6A2,2 0 0,1 17,4A2,2 0 0,1 19,6A2,2 0 0,1 17,8A2,2 0 0,1 15,6M9.8,6.7L15.1,6.2V7.2L9.8,7.7V6.7M7.8,8.8C8.4,12.2 11.2,13.6 14.3,16.1L13.5,17.2C10.1,14.5 7.1,12.8 6.4,8.9L7.8,8.8Z</StreamGeometry>
+    <StreamGeometry x:Key="IconPlay">M8,5.14V19.14L19,12.14L8,5.14Z</StreamGeometry>
+    <StreamGeometry x:Key="IconStop">M6,6H18V18H6V6Z</StreamGeometry>
+    <StreamGeometry x:Key="IconUndo">M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38C8.77,11.22 10.54,10.5 12.5,10.5C16.04,10.5 19.05,12.81 20.1,16L22.47,15.22C21.08,11.03 17.15,8 12.5,8Z</StreamGeometry>
+    <StreamGeometry x:Key="IconRedo">M18.4,10.6C16.55,9 14.15,8 11.5,8C6.85,8 2.92,11.03 1.54,15.22L3.9,16C4.95,12.81 7.95,10.5 11.5,10.5C13.45,10.5 15.23,11.22 16.62,12.38L13,16H22V7L18.4,10.6Z</StreamGeometry>
+    <StreamGeometry x:Key="IconMoon">M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z</StreamGeometry>
+    <StreamGeometry x:Key="IconSun">M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.77C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z</StreamGeometry>
+    <StreamGeometry x:Key="IconSearch">M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z</StreamGeometry>
+    <StreamGeometry x:Key="IconZoomIn">M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z</StreamGeometry>
+    <StreamGeometry x:Key="IconZoomOut">M19,13H5V11H19V13Z</StreamGeometry>
+    <StreamGeometry x:Key="IconResetView">M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M3.05,13H1V11H3.05C3.5,6.83 6.83,3.5 11,3.05V1H13V3.05C17.17,3.5 20.5,6.83 20.95,11H23V13H20.95C20.5,17.17 17.17,20.5 13,20.95V23H11V20.95C6.83,20.5 3.5,17.17 3.05,13M12,5A7,7 0 0,0 5,12A7,7 0 0,0 12,19A7,7 0 0,0 19,12A7,7 0 0,0 12,5Z</StreamGeometry>
+    <StreamGeometry x:Key="IconDocument">M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z</StreamGeometry>
+    <StreamGeometry x:Key="IconInspector">M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z</StreamGeometry>
+    <StreamGeometry x:Key="IconClose">M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z</StreamGeometry>
+    <StreamGeometry x:Key="IconTrash">M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z</StreamGeometry>
+    <StreamGeometry x:Key="IconFolderOpen">M20,18H4V8H20M20,6H12L10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6Z</StreamGeometry>
+
+    <ResourceDictionary.ThemeDictionaries>
+        <!-- 清爽现代浅色工作台（默认，对标 Dify / Coze / DecisionLinnc） -->
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="AppBackdropBrush" Color="#F4F6FA" />
+            <SolidColorBrush x:Key="SurfacePrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="#F8FAFC" />
+            <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F1F5F9" />
+            <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#EFF6FF" />
+            <SolidColorBrush x:Key="SurfaceSelectedBorderBrush" Color="#3B82F6" />
+
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#E6EAF2" />
+            <SolidColorBrush x:Key="BorderStrongBrush" Color="#CBD5E1" />
+            <SolidColorBrush x:Key="DividerBrush" Color="#E2E8F0" />
+
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F172A" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#475569" />
+            <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B" />
+            <SolidColorBrush x:Key="TextOnAccentBrush" Color="#FFFFFF" />
+
+            <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="AccentPrimaryHoverBrush" Color="#1D4ED8" />
+            <SolidColorBrush x:Key="AccentPrimaryPressedBrush" Color="#1E40AF" />
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#EFF6FF" />
+            <SolidColorBrush x:Key="AccentSoftBorderBrush" Color="#BFDBFE" />
+
+            <SolidColorBrush x:Key="DangerBrush" Color="#DC2626" />
+            <SolidColorBrush x:Key="DangerHoverBrush" Color="#B91C1C" />
+            <SolidColorBrush x:Key="DangerSoftBrush" Color="#FEF2F2" />
+            <SolidColorBrush x:Key="DangerBorderBrush" Color="#FECACA" />
+
+            <SolidColorBrush x:Key="SuccessBrush" Color="#16A34A" />
+            <SolidColorBrush x:Key="SuccessSoftBrush" Color="#F0FDF4" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#D97706" />
+            <SolidColorBrush x:Key="WarningSoftBrush" Color="#FFFBEB" />
+
+            <SolidColorBrush x:Key="BadgeNeutralBgBrush" Color="#F1F5F9" />
+            <SolidColorBrush x:Key="BadgeNeutralBorderBrush" Color="#E2E8F0" />
+
+            <SolidColorBrush x:Key="FloatingBarBgBrush" Color="#F2FFFFFF" />
+            <SolidColorBrush x:Key="FloatingBarBorderBrush" Color="#DCE3EE" />
+            <SolidColorBrush x:Key="EmptyCardBgBrush" Color="#F8FFFFFF" />
+
+            <SolidColorBrush x:Key="InputBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="InputBorderBrush" Color="#D5DCE8" />
+            <SolidColorBrush x:Key="InputHoverBorderBrush" Color="#94A3B8" />
+
+            <SolidColorBrush x:Key="PerfHudBgBrush" Color="#EBFFFFFF" />
+            <SolidColorBrush x:Key="PerfHudBorderBrush" Color="#CBD5E1" />
+            <SolidColorBrush x:Key="PerfHudTextBrush" Color="#1E293B" />
+
+            <LinearGradientBrush x:Key="BrandLogoBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#2563EB" />
+                <GradientStop Offset="1" Color="#4F46E5" />
+            </LinearGradientBrush>
+
+            <BoxShadows x:Key="CardShadow">0 1 2 0 #0D0F172A</BoxShadows>
+            <BoxShadows x:Key="FloatingShadow">0 8 24 0 #180F172A, 0 2 6 0 #0D0F172A</BoxShadows>
+            <BoxShadows x:Key="PrimaryButtonShadow">0 2 8 0 #382563EB</BoxShadows>
+        </ResourceDictionary>
+
+        <!-- 专业深邃 Slate 暗色工作室（一键切换） -->
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="AppBackdropBrush" Color="#0B1120" />
+            <SolidColorBrush x:Key="SurfacePrimaryBrush" Color="#111827" />
+            <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="#162033" />
+            <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#1B263B" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#1F2B40" />
+            <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#172B4D" />
+            <SolidColorBrush x:Key="SurfaceSelectedBorderBrush" Color="#60A5FA" />
+
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#1F2937" />
+            <SolidColorBrush x:Key="BorderStrongBrush" Color="#334155" />
+            <SolidColorBrush x:Key="DividerBrush" Color="#263348" />
+
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8" />
+            <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B" />
+            <SolidColorBrush x:Key="TextOnAccentBrush" Color="#FFFFFF" />
+
+            <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#3B82F6" />
+            <SolidColorBrush x:Key="AccentPrimaryHoverBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="AccentPrimaryPressedBrush" Color="#1D4ED8" />
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#172554" />
+            <SolidColorBrush x:Key="AccentSoftBorderBrush" Color="#1E40AF" />
+
+            <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
+            <SolidColorBrush x:Key="DangerHoverBrush" Color="#EF4444" />
+            <SolidColorBrush x:Key="DangerSoftBrush" Color="#3B1219" />
+            <SolidColorBrush x:Key="DangerBorderBrush" Color="#7F1D1D" />
+
+            <SolidColorBrush x:Key="SuccessBrush" Color="#4ADE80" />
+            <SolidColorBrush x:Key="SuccessSoftBrush" Color="#0D2C1D" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24" />
+            <SolidColorBrush x:Key="WarningSoftBrush" Color="#3A2509" />
+
+            <SolidColorBrush x:Key="BadgeNeutralBgBrush" Color="#1E293B" />
+            <SolidColorBrush x:Key="BadgeNeutralBorderBrush" Color="#334155" />
+
+            <SolidColorBrush x:Key="FloatingBarBgBrush" Color="#EB111827" />
+            <SolidColorBrush x:Key="FloatingBarBorderBrush" Color="#2D3B50" />
+            <SolidColorBrush x:Key="EmptyCardBgBrush" Color="#E6111827" />
+
+            <SolidColorBrush x:Key="InputBgBrush" Color="#0F172A" />
+            <SolidColorBrush x:Key="InputBorderBrush" Color="#334155" />
+            <SolidColorBrush x:Key="InputHoverBorderBrush" Color="#475569" />
+
+            <SolidColorBrush x:Key="PerfHudBgBrush" Color="#E60F172A" />
+            <SolidColorBrush x:Key="PerfHudBorderBrush" Color="#334155" />
+            <SolidColorBrush x:Key="PerfHudTextBrush" Color="#E2E8F0" />
+
+            <LinearGradientBrush x:Key="BrandLogoBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#3B82F6" />
+                <GradientStop Offset="1" Color="#6366F1" />
+            </LinearGradientBrush>
+
+            <BoxShadows x:Key="CardShadow">0 2 6 0 #38000000</BoxShadows>
+            <BoxShadows x:Key="FloatingShadow">0 10 28 0 #66000000</BoxShadows>
+            <BoxShadows x:Key="PrimaryButtonShadow">0 2 10 0 #4D3B82F6</BoxShadows>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

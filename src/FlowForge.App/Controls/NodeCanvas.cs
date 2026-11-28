@@ -4,37 +4,31 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Rendering.SceneGraph;
+using Avalonia.Styling;
 using FlowForge.App.Canvas;
 using FlowForge.App.ViewModels;
 
 namespace FlowForge.App.Controls;
 
 /// <summary>
-/// 节点画布控件，负责自绘网格和节点。
+/// 节点画布控件，负责自绘点阵网格、节点卡片、连线、右键菜单与交互覆盖层。
 /// </summary>
 public sealed class NodeCanvas : Panel, IDisposable
 {
-    private const double NodeWidth = 220;
-    private const double NodeHeight = 96;
-    private const double NodeHeaderHeight = 32;
-    private const double PortRadius = 5;
-    private const double PortHitRadius = 10;
+    private const double PortHitRadius = 11;
     private const double EdgeStrokeWidth = 2;
+    private const double DraftEdgeStrokeWidth = 2.25;
+    private const double ZoomButtonStep = 1.2;
 
-    private static readonly IBrush CanvasBackground = new SolidColorBrush(Color.Parse("#F8FAFC"));
-    private static readonly Pen GridPen = new(new SolidColorBrush(Color.Parse("#E2E8F0")), 1);
-    private static readonly IBrush NodeFill = new SolidColorBrush(Color.Parse("#FFFFFF"));
-    private static readonly IBrush PortFill = new SolidColorBrush(Color.Parse("#2563EB"));
-    private static readonly Pen PortStroke = new(new SolidColorBrush(Color.Parse("#FFFFFF")), 1.5);
-    private static readonly Pen EdgePen = new(new SolidColorBrush(Color.Parse("#64748B")), EdgeStrokeWidth);
-    private static readonly IBrush IncompatibleFill = new SolidColorBrush(Color.Parse("#DC2626"));
-    private static readonly Pen IncompatibleStroke = new(new SolidColorBrush(Color.Parse("#FFFFFF")), 1.5);
-    private static readonly IBrush HeaderFill = new SolidColorBrush(Color.Parse("#EFF6FF"));
-    private static readonly IBrush TextFill = new SolidColorBrush(Color.Parse("#1E293B"));
+    private static readonly IImmutableBrush IncompatibleFill = new ImmutableSolidColorBrush(Color.Parse("#DC2626"));
+    private static readonly ImmutablePen IncompatibleStroke = CanvasPenCache.Get(Color.Parse("#FFFFFF"), 1.6);
+    private static readonly IImmutableBrush CompatibleGlowBrush = new ImmutableSolidColorBrush(Color.Parse("#3616A34A"));
+    private static readonly IImmutableBrush HoverPortGlowBrush = new ImmutableSolidColorBrush(Color.Parse("#382563EB"));
 
     /// <summary>
-    /// Stage 1 中用于验证画布渲染链路的静态占位节点。
+    /// Stage 1 中用于验证画布渲染链路的静态占位节点尺寸常量。
     /// </summary>
     public static Rect PlaceholderNode { get; } = new(96, 80, 220, 96);
 
@@ -42,9 +36,11 @@ public sealed class NodeCanvas : Panel, IDisposable
     private bool isDraggingSelection;
     private Dictionary<NodeViewModel, Point>? dragStartPositions;
     private Point lastPointerPosition;
+    private PortViewModel? hoveredPort;
     private bool isDraggingEdge;
     private bool isPanning;
     private bool isSpacePressed;
+    private bool? themeOverride;
     private CanvasViewModel? observedCanvas;
     private readonly HashSet<NodeViewModel> subscribedNodes = [];
     private readonly HashSet<EdgeViewModel> subscribedEdges = [];
@@ -53,6 +49,7 @@ public sealed class NodeCanvas : Panel, IDisposable
     private readonly Dictionary<Guid, RetainedOperationVisual> edgeVisuals = [];
     private readonly CanvasBackgroundVisual backgroundVisual;
     private readonly Avalonia.Controls.Canvas sceneLayer;
+    private readonly CanvasOverlayVisual overlayVisual;
     private bool disposed;
     private long renderFrameCount;
     private long sceneOperationRenderCount;
@@ -87,13 +84,21 @@ public sealed class NodeCanvas : Panel, IDisposable
             IsHitTestVisible = false,
             RenderTransformOrigin = new RelativePoint(0, 0, RelativeUnit.Absolute),
         };
+        overlayVisual = new CanvasOverlayVisual(this)
+        {
+            IsHitTestVisible = false,
+            ZIndex = 10,
+        };
         Children.Add(backgroundVisual);
         Children.Add(sceneLayer);
+        Children.Add(overlayVisual);
         sceneLayer.RenderTransform = new MatrixTransform(Viewport.Transform.WorldToViewMatrix);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
         this.GetObservable(CanvasProperty).Subscribe(ObserveCanvas);
         Viewport.Changed += OnViewportChanged;
+        ActualThemeVariantChanged += OnActualThemeVariantChanged;
+        retainedScene.IsDarkTheme = IsDarkThemeActive();
     }
 
     /// <summary>
@@ -141,9 +146,59 @@ public sealed class NodeCanvas : Panel, IDisposable
     public long RenderFrameCount => Interlocked.Read(ref renderFrameCount);
 
     /// <summary>
-    /// 获取节点与连线 retained <see cref="Avalonia.Rendering.SceneGraph.ICustomDrawOperation.Render"/> 实际执行累计次数。
+    /// 获取节点与连线 retained <see cref="ICustomDrawOperation.Render"/> 实际执行累计次数。
     /// </summary>
     public long SceneOperationRenderCount => Interlocked.Read(ref sceneOperationRenderCount);
+
+    /// <summary>
+    /// 以画布视口中心放大视图。
+    /// </summary>
+    public void ZoomIn()
+    {
+        var center = new Point(Viewport.ViewSize.Width / 2, Viewport.ViewSize.Height / 2);
+        Viewport.ZoomAt(center, Viewport.Transform.Zoom * ZoomButtonStep);
+    }
+
+    /// <summary>
+    /// 以画布视口中心缩小视图。
+    /// </summary>
+    public void ZoomOut()
+    {
+        var center = new Point(Viewport.ViewSize.Width / 2, Viewport.ViewSize.Height / 2);
+        Viewport.ZoomAt(center, Viewport.Transform.Zoom / ZoomButtonStep);
+    }
+
+    /// <summary>
+    /// 重置画布缩放比例与平移原点。
+    /// </summary>
+    public void ResetView()
+    {
+        Viewport.Reset();
+    }
+
+    /// <summary>
+    /// 切换画布的浅色/深色绘制主题并刷新 retained 绘制场景。
+    /// </summary>
+    /// <param name="isDarkTheme">为 <see langword="true"/> 时使用深色画布主题。</param>
+    public void SetDarkTheme(bool isDarkTheme)
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        themeOverride = isDarkTheme;
+        if (retainedScene.IsDarkTheme == isDarkTheme)
+        {
+            InvalidateCanvas();
+            return;
+        }
+
+        retainedScene.IsDarkTheme = isDarkTheme;
+        SyncRetainedScene();
+        SyncRetainedVisuals(arrangeChildren: false);
+        InvalidateCanvas();
+    }
 
     /// <summary>
     /// 返回执行状态对应的节点边框颜色。
@@ -197,32 +252,126 @@ public sealed class NodeCanvas : Panel, IDisposable
     {
         Interlocked.Increment(ref renderFrameCount);
 
+        var theme = CanvasVisualTheme.ForTheme(IsDarkThemeActive());
         var bounds = new Rect(backgroundVisual.Bounds.Size);
-        context.FillRectangle(CanvasBackground, bounds);
+        context.FillRectangle(theme.CanvasBackground, bounds);
+
         using (context.PushTransform(Viewport.Transform.WorldToViewMatrix))
         {
-            DrawGrid(context, Viewport.WorldBounds, Viewport.Transform.Zoom);
-
-            if (Canvas is { Nodes.Count: > 0 } canvas)
-            {
-                if (canvas.DraftEdge is not null)
-                {
-                    DrawEdge(context, canvas.DraftEdge);
-                }
-
-                DrawConnectionPreview(context, canvas);
-
-                return;
-            }
-
-            DrawPlaceholderNode(context);
+            DrawDotGrid(context, Viewport.WorldBounds, Viewport.Transform.Zoom, theme);
         }
     }
 
-    private static void DrawEdge(DrawingContext context, EdgeViewModel edge)
+    private void RenderCanvasOverlay(DrawingContext context)
     {
+        if (Canvas is not { } canvas)
+        {
+            return;
+        }
+
+        var hasDraft = canvas.DraftEdge is not null;
+        var hasPreview = canvas.PreviewTargetPort is not null;
+        var hasHover = hoveredPort is not null;
+        if (!hasDraft && !hasPreview && !hasHover)
+        {
+            return;
+        }
+
+        var theme = CanvasVisualTheme.ForTheme(IsDarkThemeActive());
+        using (context.PushTransform(Viewport.Transform.WorldToViewMatrix))
+        {
+            if (canvas.DraftEdge is not null)
+            {
+                DrawDraftEdge(context, canvas.DraftEdge, canvas.ConnectionPreviewState, theme);
+            }
+
+            DrawConnectionPreview(context, canvas, theme);
+
+            if (!isDraggingEdge && hoveredPort is not null)
+            {
+                context.DrawEllipse(HoverPortGlowBrush, null, hoveredPort.AnchorPoint, 10, 10);
+            }
+        }
+    }
+
+    private static void DrawDotGrid(
+        DrawingContext context,
+        Rect bounds,
+        double zoom,
+        CanvasVisualTheme theme)
+    {
+        var gridSize = CanvasViewport.GridStepForZoom(zoom);
+        if (gridSize <= 0 || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var firstX = Math.Floor(bounds.Left / gridSize) * gridSize;
+        var firstY = Math.Floor(bounds.Top / gridSize) * gridSize;
+
+        // 次级点阵：每行 1 次虚线 DrawLine，点径约 1.6px，间距精确对齐 gridSize
+        var minorThickness = 1.6 / zoom;
+        var minorPen = CanvasPenCache.GetDashed(theme.GridMinorColor, minorThickness, 0.05, 14.95);
+        for (var y = firstY; y <= bounds.Bottom + gridSize; y += gridSize)
+        {
+            context.DrawLine(minorPen, new Point(firstX, y), new Point(bounds.Right + gridSize, y));
+        }
+
+        // 主级点阵：每 4 格强化 2.4px 锚点，提供空间节拍参考
+        var majorStep = gridSize * 4;
+        var firstMajorX = Math.Floor(bounds.Left / majorStep) * majorStep;
+        var firstMajorY = Math.Floor(bounds.Top / majorStep) * majorStep;
+        var majorThickness = 2.4 / zoom;
+        var majorPen = CanvasPenCache.GetDashed(theme.GridMajorColor, majorThickness, 0.05, 39.95);
+        for (var y = firstMajorY; y <= bounds.Bottom + majorStep; y += majorStep)
+        {
+            context.DrawLine(majorPen, new Point(firstMajorX, y), new Point(bounds.Right + majorStep, y));
+        }
+    }
+
+    private static void DrawDraftEdge(
+        DrawingContext context,
+        EdgeViewModel edge,
+        ConnectionPreviewState previewState,
+        CanvasVisualTheme theme)
+    {
+        var color = previewState switch
+        {
+            ConnectionPreviewState.Compatible => theme.CompatibleColor,
+            ConnectionPreviewState.Incompatible => theme.IncompatibleColor,
+            _ => theme.DraftEdgeColor,
+        };
+        var pen = CanvasPenCache.GetDashed(color, DraftEdgeStrokeWidth, 3.0, 2.2);
         var geometry = BezierEdgeShape.CreateGeometry(edge.StartPoint, edge.EndPoint);
-        context.DrawGeometry(null, EdgePen, geometry);
+        context.DrawGeometry(null, pen, geometry);
+    }
+
+    private static void DrawConnectionPreview(
+        DrawingContext context,
+        CanvasViewModel canvas,
+        CanvasVisualTheme theme)
+    {
+        if (canvas.PreviewTargetPort is null)
+        {
+            return;
+        }
+
+        if (canvas.ConnectionPreviewState == ConnectionPreviewState.Compatible)
+        {
+            var pen = CanvasPenCache.Get(theme.CompatibleColor, 2);
+            context.DrawEllipse(CompatibleGlowBrush, pen, canvas.PreviewTargetPort.AnchorPoint, 9, 9);
+            return;
+        }
+
+        if (canvas.ConnectionPreviewState != ConnectionPreviewState.Incompatible)
+        {
+            return;
+        }
+
+        var center = canvas.PreviewTargetPort.AnchorPoint + new Vector(-18, -18);
+        context.DrawEllipse(IncompatibleFill, IncompatibleStroke, center, 8.5, 8.5);
+        context.DrawLine(IncompatibleStroke, center + new Vector(-3.5, -3.5), center + new Vector(3.5, 3.5));
+        context.DrawLine(IncompatibleStroke, center + new Vector(3.5, -3.5), center + new Vector(-3.5, 3.5));
     }
 
     /// <inheritdoc />
@@ -288,7 +437,7 @@ public sealed class NodeCanvas : Panel, IDisposable
             canvas.BeginEdgeDragCommand.Execute(new BeginEdgeDragRequest(port, position));
             e.Pointer.Capture(this);
             e.Handled = true;
-            InvalidateVisual();
+            InvalidateOverlay();
             return;
         }
 
@@ -303,7 +452,7 @@ public sealed class NodeCanvas : Panel, IDisposable
                 canvas.ClearSelectionCommand.Execute(null);
             }
 
-            InvalidateVisual();
+            InvalidateOverlay();
             e.Handled = true;
             return;
         }
@@ -328,7 +477,7 @@ public sealed class NodeCanvas : Panel, IDisposable
             var position = Viewport.Transform.ViewToWorld(e.GetPosition(this));
             edgeCanvas.UpdateEdgeDragCommand.Execute(position);
             edgeCanvas.PreviewEdgeTargetCommand.Execute(FindPortAt(edgeCanvas, position));
-            InvalidateVisual();
+            InvalidateOverlay();
             e.Handled = true;
             return;
         }
@@ -345,6 +494,7 @@ public sealed class NodeCanvas : Panel, IDisposable
 
         if (draggingNodeId is not { } nodeId || Canvas is not { } canvas)
         {
+            UpdatePortHover(e.GetPosition(this));
             return;
         }
 
@@ -370,8 +520,20 @@ public sealed class NodeCanvas : Panel, IDisposable
         {
             canvas.MoveNodeCommand.Execute(new MoveNodeRequest(nodeId, ToWorldVector(delta)));
         }
+
         lastPointerPosition = currentPosition;
         e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (hoveredPort is not null)
+        {
+            hoveredPort = null;
+            InvalidateOverlay();
+        }
     }
 
     /// <inheritdoc />
@@ -401,7 +563,7 @@ public sealed class NodeCanvas : Panel, IDisposable
 
             isDraggingEdge = false;
             e.Pointer.Capture(null);
-            InvalidateVisual();
+            InvalidateOverlay();
             e.Handled = true;
             return;
         }
@@ -410,104 +572,32 @@ public sealed class NodeCanvas : Panel, IDisposable
         e.Handled = true;
     }
 
-    private static void DrawGrid(DrawingContext context, Rect bounds, double zoom)
+    private void UpdatePortHover(Point viewPosition)
     {
-        var gridSize = CanvasViewport.GridStepForZoom(zoom);
-        var pen = new Pen(GridPen.Brush, 1 / zoom);
-        var firstX = Math.Floor(bounds.Left / gridSize) * gridSize;
-        var firstY = Math.Floor(bounds.Top / gridSize) * gridSize;
-
-        for (var x = firstX; x <= bounds.Right; x += gridSize)
+        if (Canvas is not { Nodes.Count: > 0 } canvas)
         {
-            context.DrawLine(pen, new Point(x, bounds.Top), new Point(x, bounds.Bottom));
-        }
+            if (hoveredPort is not null)
+            {
+                hoveredPort = null;
+                InvalidateOverlay();
+            }
 
-        for (var y = firstY; y <= bounds.Bottom; y += gridSize)
-        {
-            context.DrawLine(pen, new Point(bounds.Left, y), new Point(bounds.Right, y));
-        }
-    }
-
-    private static void DrawPlaceholderNode(DrawingContext context)
-    {
-        DrawNode(context, PlaceholderNode, "CSV 读取", "静态占位节点");
-    }
-
-    private static void DrawNode(DrawingContext context, NodeViewModel node)
-    {
-        var bounds = new Rect(node.Position, new Size(NodeWidth, NodeHeight));
-        DrawNode(context, bounds, node.Title, node.TypeId, node.ExecutionState, node.IsSelected);
-        DrawPorts(context, node);
-    }
-
-    private static void DrawNodeText(DrawingContext context, NodeDrawOperation operation)
-    {
-        var bounds = operation.Bounds;
-        context.DrawText(operation.TitleText, new Point(bounds.X + 16, bounds.Y + 9));
-        context.DrawText(operation.BodyText, new Point(bounds.X + 16, bounds.Y + 52));
-    }
-
-    private static void DrawNode(
-        DrawingContext context,
-        Rect node,
-        string titleText,
-        string bodyText,
-        NodeExecutionVisualState state = NodeExecutionVisualState.Idle,
-        bool isSelected = false)
-    {
-        var header = new Rect(node.X, node.Y, node.Width, NodeHeaderHeight);
-
-        context.FillRectangle(NodeFill, node, 8);
-        var stroke = new Pen(new SolidColorBrush(ResolveNodeBorderColor(state)), isSelected ? 2.5 : 1.5);
-        context.DrawRectangle(stroke, node, 8);
-        context.FillRectangle(HeaderFill, header, 8);
-
-        var title = new FormattedText(
-            titleText,
-            System.Globalization.CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            Typeface.Default,
-            14,
-            TextFill);
-
-        context.DrawText(title, new Point(node.X + 16, node.Y + 9));
-
-        var body = new FormattedText(
-            bodyText,
-            System.Globalization.CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            Typeface.Default,
-            12,
-            TextFill);
-
-        context.DrawText(body, new Point(node.X + 16, node.Y + 52));
-    }
-
-    private static void DrawPorts(DrawingContext context, NodeViewModel node)
-    {
-        foreach (var port in node.Inputs.Concat(node.Outputs))
-        {
-            context.DrawEllipse(PortFill, PortStroke, port.AnchorPoint, PortRadius, PortRadius);
-        }
-    }
-
-    private static void DrawConnectionPreview(DrawingContext context, CanvasViewModel canvas)
-    {
-        if (canvas.ConnectionPreviewState != ConnectionPreviewState.Incompatible || canvas.PreviewTargetPort is null)
-        {
             return;
         }
 
-        var center = canvas.PreviewTargetPort.AnchorPoint + new Vector(-18, -18);
-        context.DrawEllipse(IncompatibleFill, IncompatibleStroke, center, 8, 8);
-        context.DrawLine(IncompatibleStroke, center + new Vector(-4, -4), center + new Vector(4, 4));
+        var candidate = FindPortAt(canvas, Viewport.Transform.ViewToWorld(viewPosition));
+        if (!ReferenceEquals(candidate, hoveredPort))
+        {
+            hoveredPort = candidate;
+            InvalidateOverlay();
+        }
     }
 
     private static NodeViewModel? FindNodeAt(CanvasViewModel canvas, Point position)
     {
         foreach (var node in canvas.Nodes.Reverse())
         {
-            var bounds = new Rect(node.Position, new Size(NodeWidth, NodeHeight));
+            var bounds = CanvasCulling.NodeBounds(node.Position);
             if (bounds.Contains(position))
             {
                 return node;
@@ -549,7 +639,13 @@ public sealed class NodeCanvas : Panel, IDisposable
             }
 
             using var fallback = new EdgeDrawOperation(
-                new EdgeDrawSnapshot(edge.Id, edge.StartPoint, edge.EndPoint, EdgeStrokeWidth, edge.IsSelected));
+                new EdgeDrawSnapshot(
+                    edge.Id,
+                    edge.StartPoint,
+                    edge.EndPoint,
+                    EdgeStrokeWidth,
+                    edge.IsSelected,
+                    retainedScene.IsDarkTheme));
             if (fallback.HitTest(position))
             {
                 return edge;
@@ -719,10 +815,32 @@ public sealed class NodeCanvas : Panel, IDisposable
         }
     }
 
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e)
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        themeOverride = null;
+        retainedScene.IsDarkTheme = IsDarkThemeActive();
+        SyncRetainedScene();
+        SyncRetainedVisuals(arrangeChildren: false);
+        InvalidateCanvas();
+    }
+
+    private bool IsDarkThemeActive()
+    {
+        return themeOverride ?? (ActualThemeVariant == ThemeVariant.Dark);
+    }
+
     private void ObserveCanvas(CanvasViewModel? canvas)
     {
         retainedScene.Dispose();
-        retainedScene = new RetainedCanvasScene();
+        retainedScene = new RetainedCanvasScene
+        {
+            IsDarkTheme = IsDarkThemeActive(),
+        };
 
         if (observedCanvas is not null)
         {
@@ -886,7 +1004,13 @@ public sealed class NodeCanvas : Panel, IDisposable
     {
         RenderInvalidationVersion++;
         backgroundVisual.InvalidateVisual();
+        overlayVisual.InvalidateVisual();
         InvalidateVisual();
+    }
+
+    private void InvalidateOverlay()
+    {
+        overlayVisual.InvalidateVisual();
     }
 
     private void SyncRetainedScene()
@@ -1043,6 +1167,7 @@ public sealed class NodeCanvas : Panel, IDisposable
         }
 
         disposed = true;
+        ActualThemeVariantChanged -= OnActualThemeVariantChanged;
         if (observedCanvas is not null)
         {
             observedCanvas.Nodes.CollectionChanged -= OnNodesChanged;
@@ -1063,6 +1188,7 @@ public sealed class NodeCanvas : Panel, IDisposable
         edgeVisuals.Clear();
         Children.Remove(backgroundVisual);
         Children.Remove(sceneLayer);
+        Children.Remove(overlayVisual);
         Viewport.Changed -= OnViewportChanged;
         retainedScene.Dispose();
     }
@@ -1093,6 +1219,21 @@ public sealed class NodeCanvas : Panel, IDisposable
         public override void Render(DrawingContext context)
         {
             owner.RenderCanvasBackground(context);
+        }
+    }
+
+    private sealed class CanvasOverlayVisual : Control
+    {
+        private readonly NodeCanvas owner;
+
+        public CanvasOverlayVisual(NodeCanvas owner)
+        {
+            this.owner = owner;
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            owner.RenderCanvasOverlay(context);
         }
     }
 }

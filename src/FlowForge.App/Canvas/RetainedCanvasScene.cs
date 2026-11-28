@@ -1,5 +1,6 @@
+using System.Collections.Immutable;
 using Avalonia;
-using Avalonia.Media;
+using FlowForge.App.Controls;
 using FlowForge.App.ViewModels;
 
 namespace FlowForge.App.Canvas;
@@ -12,6 +13,9 @@ public sealed class RetainedCanvasScene : IDisposable
     private readonly Dictionary<Guid, NodeDrawOperation> nodeOperations = [];
     private readonly Dictionary<Guid, EdgeDrawOperation> edgeOperations = [];
     private bool disposed;
+
+    /// <summary>当前画布是否使用深色主题配色。</summary>
+    public bool IsDarkTheme { get; set; }
 
     /// <summary>当前节点绘制操作。</summary>
     public IReadOnlyCollection<NodeDrawOperation> NodeOperations => nodeOperations.Values;
@@ -59,13 +63,13 @@ public sealed class RetainedCanvasScene : IDisposable
         ArgumentNullException.ThrowIfNull(node);
 
         if (nodeOperations.TryGetValue(node.Id, out var current)
-            && NodeOperationMatches(current, node))
+            && NodeOperationMatches(current, node, IsDarkTheme))
         {
             LastDirtyRect = null;
             return null;
         }
 
-        var next = CreateNodeOperation(node);
+        var next = CreateNodeOperation(node, IsDarkTheme);
         var dirty = ReplaceNode(next);
         LastDirtyRect = dirty;
         return dirty;
@@ -82,13 +86,13 @@ public sealed class RetainedCanvasScene : IDisposable
         ArgumentNullException.ThrowIfNull(edge);
 
         if (edgeOperations.TryGetValue(edge.Id, out var current)
-            && EdgeOperationMatches(current, edge))
+            && EdgeOperationMatches(current, edge, IsDarkTheme))
         {
             LastDirtyRect = null;
             return null;
         }
 
-        var next = CreateEdgeOperation(edge);
+        var next = CreateEdgeOperation(edge, IsDarkTheme);
         var dirty = ReplaceEdge(next);
         LastDirtyRect = dirty;
         return dirty;
@@ -167,60 +171,60 @@ public sealed class RetainedCanvasScene : IDisposable
         edgeOperations.Clear();
     }
 
-    private static NodeDrawOperation CreateNodeOperation(NodeViewModel node)
+    private static NodeDrawOperation CreateNodeOperation(NodeViewModel node, bool isDarkTheme)
     {
-        return new NodeDrawOperation(CreateNodeSnapshot(node));
+        return new NodeDrawOperation(CreateNodeSnapshot(node, isDarkTheme));
     }
 
-    private static NodeDrawSnapshot CreateNodeSnapshot(NodeViewModel node)
+    private static NodeDrawSnapshot CreateNodeSnapshot(NodeViewModel node, bool isDarkTheme)
     {
         return new NodeDrawSnapshot(
             node.Id,
             CanvasCulling.NodeBounds(node.Position),
             node.Title,
             node.TypeId,
-            ResolveNodeBorderColor(node.ExecutionState),
+            NodeCanvas.ResolveNodeBorderColor(node.ExecutionState),
             node.IsSelected,
-            System.Collections.Immutable.ImmutableArray.CreateRange(
-                node.Inputs.Concat(node.Outputs).Select(port => port.AnchorPoint)));
+            ImmutableArray.CreateRange(
+                node.Inputs.Concat(node.Outputs).Select(port => port.AnchorPoint)),
+            isDarkTheme,
+            node.ExecutionState);
     }
 
-    private static bool NodeOperationMatches(NodeDrawOperation operation, NodeViewModel node)
+    private static bool NodeOperationMatches(NodeDrawOperation operation, NodeViewModel node, bool isDarkTheme)
     {
         var snapshot = operation.Snapshot;
         return snapshot.Id == node.Id
             && snapshot.Bounds == CanvasCulling.NodeBounds(node.Position)
             && string.Equals(snapshot.Title, node.Title, StringComparison.Ordinal)
             && string.Equals(snapshot.Body, node.TypeId, StringComparison.Ordinal)
-            && snapshot.BorderColor == ResolveNodeBorderColor(node.ExecutionState)
+            && snapshot.BorderColor == NodeCanvas.ResolveNodeBorderColor(node.ExecutionState)
             && snapshot.IsSelected == node.IsSelected
+            && snapshot.IsDarkTheme == isDarkTheme
+            && snapshot.ExecutionState == node.ExecutionState
             && snapshot.PortPoints.SequenceEqual(node.Inputs.Concat(node.Outputs).Select(port => port.AnchorPoint));
     }
 
-    private static EdgeDrawOperation CreateEdgeOperation(EdgeViewModel edge)
+    private static EdgeDrawOperation CreateEdgeOperation(EdgeViewModel edge, bool isDarkTheme)
     {
-        return new EdgeDrawOperation(new EdgeDrawSnapshot(edge.Id, edge.StartPoint, edge.EndPoint, 2, edge.IsSelected));
+        return new EdgeDrawOperation(new EdgeDrawSnapshot(
+            edge.Id,
+            edge.StartPoint,
+            edge.EndPoint,
+            2,
+            edge.IsSelected,
+            isDarkTheme));
     }
 
-    private static bool EdgeOperationMatches(EdgeDrawOperation operation, EdgeViewModel edge)
+    private static bool EdgeOperationMatches(EdgeDrawOperation operation, EdgeViewModel edge, bool isDarkTheme)
     {
         var snapshot = operation.Snapshot;
         return snapshot.Id == edge.Id
             && snapshot.StartPoint == edge.StartPoint
             && snapshot.EndPoint == edge.EndPoint
             && snapshot.StrokeWidth == 2
-            && snapshot.IsSelected == edge.IsSelected;
-    }
-
-    private static Color ResolveNodeBorderColor(NodeExecutionVisualState state)
-    {
-        return state switch
-        {
-            NodeExecutionVisualState.Running => Color.Parse("#D97706"),
-            NodeExecutionVisualState.Success => Color.Parse("#16A34A"),
-            NodeExecutionVisualState.Failed => Color.Parse("#DC2626"),
-            _ => Color.Parse("#2563EB"),
-        };
+            && snapshot.IsSelected == edge.IsSelected
+            && snapshot.IsDarkTheme == isDarkTheme;
     }
 
     private static Rect Replace<T>(

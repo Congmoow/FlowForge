@@ -3,11 +3,19 @@
              xmlns:canvas="using:FlowForge.App.Views.Canvas"
              xmlns:vm="using:FlowForge.App.ViewModels"
              x:Class="FlowForge.App.App"
-             RequestedThemeVariant="Default">
-             <!-- Default 会跟随系统主题，也可改为 Dark 或 Light。 -->
+             RequestedThemeVariant="Light">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://FlowForge.App/Styles/ThemeTokens.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
 
     <Application.Styles>
         <FluentTheme />
+        <StyleInclude Source="avares://FlowForge.App/Styles/ControlStyles.axaml" />
     </Application.Styles>
 
     <Application.DataTemplates>

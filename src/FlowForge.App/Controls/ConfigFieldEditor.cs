@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.ComponentModel;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -85,8 +85,10 @@ public sealed class ConfigFieldEditor : UserControl
             Text = Convert.ToString(field.Value, CultureInfo.InvariantCulture) ?? string.Empty,
             AcceptsReturn = multiline,
             TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
-            MinHeight = multiline ? 84 : 0,
+            MinHeight = multiline ? 88 : 34,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        textBox.Classes.Add("inspector-input");
         textBox.LostFocus += (_, _) =>
         {
             if (!isSynchronizing)
@@ -99,7 +101,12 @@ public sealed class ConfigFieldEditor : UserControl
 
     private NumericUpDown BuildNumericBox(ConfigFieldViewModel field)
     {
-        var numeric = new NumericUpDown { Value = ToDecimal(field.Value) };
+        var numeric = new NumericUpDown
+        {
+            Value = ToDecimal(field.Value),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        numeric.Classes.Add("inspector-input");
         if (field.Descriptor.Min is { } min)
         {
             numeric.Minimum = (decimal)min;
@@ -109,6 +116,7 @@ public sealed class ConfigFieldEditor : UserControl
         {
             numeric.Maximum = (decimal)max;
         }
+
         numeric.ValueChanged += (_, args) =>
         {
             if (!isSynchronizing)
@@ -125,7 +133,9 @@ public sealed class ConfigFieldEditor : UserControl
         {
             ItemsSource = field.Options,
             SelectedItem = Convert.ToString(field.Value, CultureInfo.InvariantCulture),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        comboBox.Classes.Add("inspector-input");
         comboBox.SelectionChanged += (_, _) =>
         {
             if (!isSynchronizing)
@@ -136,47 +146,78 @@ public sealed class ConfigFieldEditor : UserControl
         return comboBox;
     }
 
-    private static StackPanel BuildFilePicker(ConfigFieldViewModel field)
+    private static Grid BuildFilePicker(ConfigFieldViewModel field)
     {
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
         var textBox = new TextBox
         {
             Text = Convert.ToString(field.Value, CultureInfo.InvariantCulture) ?? string.Empty,
             IsReadOnly = true,
+            Watermark = "选择文件路径…",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var button = new Button { Content = "选择…", HorizontalAlignment = HorizontalAlignment.Right };
-        button.Click += async (_, _) => await field.PickFileAsync();
-        return new StackPanel
+        textBox.Classes.Add("inspector-input");
+        Grid.SetColumn(textBox, 0);
+
+        var button = new Button
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children = { textBox, button },
+            Content = "浏览…",
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
         };
+        button.Classes.Add("btn-subtle");
+        button.Click += async (_, _) => await field.PickFileAsync();
+        Grid.SetColumn(button, 1);
+
+        grid.Children.Add(textBox);
+        grid.Children.Add(button);
+        return grid;
     }
 
-    private static StackPanel BuildPasswordBox(ConfigFieldViewModel field)
+    private static Grid BuildPasswordBox(ConfigFieldViewModel field)
     {
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
         var textBox = new TextBox
         {
             PasswordChar = '●',
-            Watermark = "输入密钥",
+            Watermark = "输入密钥（安全加密存储）",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        textBox.Classes.Add("inspector-input");
         textBox.LostFocus += async (_, _) =>
         {
             await field.CommitAsync(textBox.Text);
             textBox.Clear();
         };
-        var clearButton = new Button { Content = "清除", HorizontalAlignment = HorizontalAlignment.Right };
+        Grid.SetColumn(textBox, 0);
+
+        var clearButton = new Button
+        {
+            Content = "清除",
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        clearButton.Classes.Add("btn-subtle");
         clearButton.Click += async (_, _) =>
         {
             await field.ClearSecretAsync();
             textBox.Clear();
         };
-        return new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children = { textBox, clearButton },
-        };
+        Grid.SetColumn(clearButton, 1);
+
+        grid.Children.Add(textBox);
+        grid.Children.Add(clearButton);
+        return grid;
     }
 
     private static decimal? ToDecimal(object? value)
@@ -216,7 +257,7 @@ public sealed class ConfigFieldEditor : UserControl
                 case ComboBox comboBox:
                     comboBox.SelectedItem = Convert.ToString(field.Value, CultureInfo.InvariantCulture);
                     break;
-                case StackPanel { Children.Count: > 0 } filePicker
+                case Panel { Children.Count: > 0 } filePicker
                     when filePicker.Children[0] is TextBox filePath:
                     filePath.Text = ToText(field.Value);
                     break;

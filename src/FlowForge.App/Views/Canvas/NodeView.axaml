@@ -1,36 +1,58 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="using:FlowForge.App.Converters"
              xmlns:vm="using:FlowForge.App.ViewModels"
              x:Class="FlowForge.App.Views.Canvas.NodeView"
              x:DataType="vm:NodeViewModel"
              Width="220"
              Height="96">
-    <Border Background="#FFFFFF"
-            BorderBrush="#2563EB"
-            BorderThickness="1.5"
-            CornerRadius="8">
-        <Grid RowDefinitions="32,*">
+    <Border Background="{DynamicResource SurfacePrimaryBrush}"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            BoxShadow="{DynamicResource CardShadow}">
+        <Grid RowDefinitions="34,*">
             <Border Grid.Row="0"
-                    Background="#EFF6FF"
-                    CornerRadius="8,8,0,0">
-                <TextBlock Text="{Binding Title}"
-                           Margin="16,0"
-                           VerticalAlignment="Center"
-                           FontSize="14"
-                           FontWeight="SemiBold"
-                           Foreground="#1E293B" />
+                    Background="{Binding TypeId, Converter={x:Static converters:UiVisualConverters.CategorySoftBrush}}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    CornerRadius="9,9,0,0"
+                    Padding="10,0">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Border Grid.Column="0"
+                            Width="4"
+                            Height="16"
+                            CornerRadius="2"
+                            Background="{Binding TypeId, Converter={x:Static converters:UiVisualConverters.CategoryAccentBrush}}"
+                            VerticalAlignment="Center"
+                            Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding Title}"
+                               VerticalAlignment="Center"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                    <Ellipse Grid.Column="2"
+                             Width="8"
+                             Height="8"
+                             Fill="{Binding ExecutionState, Converter={x:Static converters:UiVisualConverters.ExecutionStateBrush}}"
+                             VerticalAlignment="Center"
+                             Margin="8,0,2,0" />
+                </Grid>
             </Border>
 
             <StackPanel Grid.Row="1"
-                        Margin="16,10,16,12"
-                        Spacing="6">
+                        Margin="14,10,14,10"
+                        Spacing="4">
                 <TextBlock Text="{Binding TypeId}"
                            FontSize="11"
-                           Foreground="#64748B"
+                           Foreground="{DynamicResource TextMutedBrush}"
                            TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="等待连接"
-                           FontSize="12"
-                           Foreground="#475569" />
+                <TextBlock Text="{Binding ExecutionState, Converter={x:Static converters:UiVisualConverters.ExecutionStateLabel}}"
+                           FontSize="11.5"
+                           FontWeight="Medium"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
         </Grid>
     </Border>

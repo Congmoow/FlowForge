@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using FlowForge.App.ViewModels;
 
 namespace FlowForge.App.Controls;
@@ -17,6 +18,9 @@ public sealed class ToolboxListBox : ListBox
 
     private Point dragStartPoint;
     private NodeTemplateViewModel? dragTemplate;
+
+    /// <inheritdoc />
+    protected override Type StyleKeyOverride => typeof(ListBox);
 
     /// <inheritdoc />
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -65,10 +69,22 @@ public sealed class ToolboxListBox : ListBox
 
     private static NodeTemplateViewModel? FindTemplateFromSource(object? source)
     {
-        return source switch
+        if (source is StyledElement { DataContext: NodeTemplateViewModel directTemplate })
         {
-            StyledElement { DataContext: NodeTemplateViewModel template } => template,
-            _ => null,
-        };
+            return directTemplate;
+        }
+
+        if (source is Visual visual)
+        {
+            foreach (var ancestor in visual.GetVisualAncestors())
+            {
+                if (ancestor is StyledElement { DataContext: NodeTemplateViewModel ancestorTemplate })
+                {
+                    return ancestorTemplate;
+                }
+            }
+        }
+
+        return null;
     }
 }
