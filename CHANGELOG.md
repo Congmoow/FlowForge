@@ -13,6 +13,8 @@
 - 新增 `NodeCanvas.SceneOperationRenderCount` 与 `PerfSample.RenderedSceneOperations` 追踪节点/连线 `ICustomDrawOperation.Render` 实际执行次数，并在 `PerfRunResult` 中增加中位数、P95、1% low、最小/最大值与标准差统计。
 - 在 `eng/verify-viewmodel-coverage.ps1` 与 CI 中新增路径归一化的 `FlowForge.Core` 合并行覆盖率门禁（≥ 85.00%），并补充 `WorkflowScheduler`、`ChannelEdgeRouter`、`PluginLoader` 与序列化迁移分支测试。
 - 新增 `docs/releases/v0.1.0-evidence.md` 记录经实测核验的 `v0.1.0` 三平台 GitHub Release 产物与 SHA-256 摘要。
+- 接受 ADR-0008：引入 `ExecutionOptions`（默认每边有界容量 256 背压、可选单节点超时 `NodeTimeout` 与取消宽限 `CancellationGracePeriod`）、`NodeTimeoutException`、`UpstreamCompletedWithoutOutputException`、`CsvDataSourceNode.ReadRowsStreamAsync` / 可选分批流式 `BatchSize`，并将 `ForeachNode` 升级为 `ReadAllAsync` 多批流式消费。
+- 新增属性面板密码字段清除入口（`ClearSecretAsync` 与编辑器「清除」按钮）及未保存会话孤儿密钥自动清理（保留已保存 `.ffw` 的持久化密钥）。
 
 ### Fixed
 
@@ -21,6 +23,7 @@
 - 修复 `WorkflowSerializer.LoadAsync` 未接入 `WorkflowMigrator` 及静默接受缺失/非法 `schemaVersion` 的问题，现显式将缺失版本按 v0 迁移并拒绝非整数或不支持的版本。
 - 修复 `WorkflowSchedulerTests` 取消预算测试将 FluentAssertions 冷启动/JIT 耗时计入 200ms 计时窗口的问题，并串行化 Avalonia 控件测试集消除无头静态初始化竞态。
 - 修正 Release workflow 归档名称匹配，并支持对既有 tag 手动触发发布流程。
+- 修复 `MacOsKeychainSecretStore` 经 `-w` 命令行参数暴露密钥的问题（改走 `security -i` + `-X` 标准输入），修复 `LinuxSecretServiceSecretStore` 将非空 stderr 错误误判为「不存在」的问题，为 `ProcessRunner` 增加默认 10 秒超时与子进程树清理，并修复单节点失败后级联取消的兄弟节点停留在 `Running` 视觉状态的问题。
 
 ### Changed
 

@@ -3,6 +3,8 @@
 **Status**: Accepted
 **Date**: 2026-07-10
 
+> 注：有界 Channel 背压、流式 CSV、单节点超时、上游空完成检测与取消宽限策略已由 [ADR-0008](0008-backpressure-cancellation-and-secret-hardening.md) 补充修订。
+
 ## Context
 
 Stage 3 需要先定义节点、端口、执行上下文和工作流领域模型，后续的边路由器、调度器、序列化与撤销命令都会依赖这些公共契约。现有规范已经确定 `INode` 的主体形状、强类型端口和 `.ffw` 边字段，但尚未完整明确执行上下文读写、Channel 生命周期、并发调度和失败传播语义。

@@ -3,6 +3,8 @@
 **Status**: Accepted
 **Date**: 2026-07-17
 
+> 注：macOS Keychain 改走 `security -i` + `-X` 标准输入、Linux stderr 故障识别、`ProcessRunner` 超时与孤儿密钥清理已由 [ADR-0008](0008-backpressure-cancellation-and-secret-hardening.md) 补充修订。
+
 ## Context
 
 Stage 4 需要让工作流可安全保存、重新打开并继续编辑，同时新增需要 API Key 的 LLM 节点。现有 `Workflow` 只管理节点和边，画布位置、文件生命周期、运行时依赖和撤销历史尚未形成统一契约。
