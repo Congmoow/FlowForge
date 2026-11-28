@@ -107,6 +107,7 @@ dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Rele
 - [ADR-0005：插件加载隔离与节点注册](docs/decisions/0005-plugin-loading-isolation.md)
 - [ADR-0006：性能预算策略](docs/decisions/0006-performance-budget.md)
 - [ADR-0007：持久化与安全契约](docs/decisions/0007-stage4-persistence-and-security-contracts.md)
+- [v0.1.0 三平台发布证据清单](docs/releases/v0.1.0-evidence.md)
 
 ## 路线图
 
