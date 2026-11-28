@@ -4,6 +4,7 @@ using FluentAssertions;
 
 namespace FlowForge.App.Tests;
 
+[Collection("AvaloniaControl")]
 public sealed class NodeViewTests
 {
     [Fact]

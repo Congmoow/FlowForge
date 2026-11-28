@@ -78,6 +78,7 @@ public static class PerfScenarioRunner
         var samples = new List<PerfSample>();
         var lastSampleTimestamp = TimeSpan.Zero;
         var lastFrameCount = canvas.RenderFrameCount;
+        var lastSceneOperationCount = canvas.SceneOperationRenderCount;
         await RunPanLoopAsync(
             canvas,
             scenario.WorldBounds,
@@ -85,10 +86,11 @@ public static class PerfScenarioRunner
             options.Duration,
             stopwatch,
             panState,
-            (elapsed, frameCount) =>
+            (elapsed, frameCount, sceneOperationCount) =>
             {
                 var interval = elapsed - lastSampleTimestamp;
                 var renderedFrames = frameCount - lastFrameCount;
+                var renderedSceneOperations = sceneOperationCount - lastSceneOperationCount;
                 var seconds = Math.Max(interval.TotalSeconds, double.Epsilon);
                 var perfSample = new PerfSample(
                     options.NodeCount,
@@ -97,11 +99,13 @@ public static class PerfScenarioRunner
                     interval,
                     renderedFrames,
                     renderedFrames / seconds,
-                    Process.GetCurrentProcess().WorkingSet64);
+                    Process.GetCurrentProcess().WorkingSet64,
+                    renderedSceneOperations);
                 samples.Add(perfSample);
                 sampleProgress?.Report(perfSample);
                 lastSampleTimestamp = elapsed;
                 lastFrameCount = frameCount;
+                lastSceneOperationCount = sceneOperationCount;
             },
             ct).ConfigureAwait(true);
 
@@ -132,7 +136,7 @@ public static class PerfScenarioRunner
         TimeSpan duration,
         Stopwatch stopwatch,
         PanState panState,
-        Action<TimeSpan, long>? sample,
+        Action<TimeSpan, long, long>? sample,
         CancellationToken ct)
     {
         var phaseStart = stopwatch.Elapsed;
@@ -160,7 +164,7 @@ public static class PerfScenarioRunner
             elapsed = stopwatch.Elapsed - phaseStart;
             if (elapsed >= nextSample || elapsed >= duration)
             {
-                sample(elapsed, canvas.RenderFrameCount);
+                sample(elapsed, canvas.RenderFrameCount, canvas.SceneOperationRenderCount);
                 nextSample += options.SampleInterval;
             }
         }

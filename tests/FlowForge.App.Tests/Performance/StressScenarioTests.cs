@@ -7,6 +7,7 @@ using FluentAssertions;
 
 namespace FlowForge.App.Tests.Performance;
 
+[Collection("AvaloniaControl")]
 public sealed class StressScenarioTests
 {
     [Theory]
@@ -65,16 +66,83 @@ public sealed class StressScenarioTests
             ]);
 
         result.AverageFramesPerSecond.Should().Be(59);
+        result.MedianFramesPerSecond.Should().Be(59);
+        result.MinFramesPerSecond.Should().Be(58);
+        result.MaxFramesPerSecond.Should().Be(60);
+        result.OnePercentLowFramesPerSecond.Should().Be(58);
+        result.StandardDeviationFramesPerSecond.Should().BeApproximately(1, 0.0001);
         result.PeakWorkingSetBytes.Should().Be(121_000_000);
 
         using var json = JsonDocument.Parse(result.ToJson());
         json.RootElement.GetProperty("nodeCount").GetInt32().Should().Be(1000);
         json.RootElement.GetProperty("samples").GetArrayLength().Should().Be(2);
         json.RootElement.GetProperty("averageFramesPerSecond").GetDouble().Should().Be(59);
+        json.RootElement.GetProperty("medianFramesPerSecond").GetDouble().Should().Be(59);
+        json.RootElement.GetProperty("p95FramesPerSecond").GetDouble().Should().BeApproximately(59.9, 0.0001);
+        json.RootElement.GetProperty("onePercentLowFramesPerSecond").GetDouble().Should().Be(58);
+        json.RootElement.GetProperty("standardDeviationFramesPerSecond").GetDouble().Should().BeApproximately(1, 0.0001);
+        json.RootElement.GetProperty("totalRenderedSceneOperations").GetInt64().Should().Be(0);
         json.RootElement.GetProperty("metadata").GetProperty("commit").GetString()
             .Should().NotBeNullOrWhiteSpace();
         json.RootElement.GetProperty("metadata").GetProperty("windowWidth").GetDouble()
             .Should().BeGreaterThanOrEqualTo(0);
+    }
+
+    [Fact]
+    public void PerfRunResult_DistributionAndSceneOperations_ComputesPercentilesAndEmptySafeDefaults()
+    {
+        var samples = Enumerable.Range(1, 100)
+            .Select(index => new PerfSample(
+                1000,
+                20260803,
+                DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(1),
+                index,
+                index,
+                200_000_000,
+                RenderedSceneOperations: 500))
+            .ToArray();
+        var result = new PerfRunResult(
+            1000,
+            20260803,
+            DateTimeOffset.UtcNow,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(100),
+            samples);
+        var empty = new PerfRunResult(
+            1000,
+            20260803,
+            DateTimeOffset.UtcNow,
+            TimeSpan.Zero,
+            TimeSpan.FromSeconds(1),
+            []);
+
+        result.MedianFramesPerSecond.Should().BeApproximately(50.5, 0.0001);
+        result.P95FramesPerSecond.Should().BeApproximately(95.05, 0.0001);
+        result.OnePercentLowFramesPerSecond.Should().Be(1);
+        result.TotalRenderedSceneOperations.Should().Be(50_000);
+        result.AverageSceneOperationsPerSecond.Should().BeApproximately(500, 0.0001);
+
+        empty.AverageFramesPerSecond.Should().Be(0);
+        empty.MedianFramesPerSecond.Should().Be(0);
+        empty.P95FramesPerSecond.Should().Be(0);
+        empty.OnePercentLowFramesPerSecond.Should().Be(0);
+        empty.StandardDeviationFramesPerSecond.Should().Be(0);
+        empty.AverageSceneOperationsPerSecond.Should().Be(0);
+    }
+
+    [Fact]
+    public void NodeCanvas_SceneOperationRenderCount_TracksAndResetsWithRenderFrameCount()
+    {
+        using var canvas = new FlowForge.App.Controls.NodeCanvas();
+
+        canvas.RecordSceneOperationRender();
+        canvas.RecordSceneOperationRender();
+        canvas.SceneOperationRenderCount.Should().Be(2);
+
+        canvas.ResetRenderFrameCount();
+        canvas.SceneOperationRenderCount.Should().Be(0);
+        canvas.RenderFrameCount.Should().Be(0);
     }
 
     [Fact]

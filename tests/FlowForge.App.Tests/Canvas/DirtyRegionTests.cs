@@ -12,6 +12,7 @@ using FluentAssertions;
 
 namespace FlowForge.App.Tests.Canvas;
 
+[Collection("AvaloniaControl")]
 public sealed class DirtyRegionTests
 {
     [Fact]

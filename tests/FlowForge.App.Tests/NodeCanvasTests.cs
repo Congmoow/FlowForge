@@ -7,6 +7,7 @@ using Avalonia.Media;
 
 namespace FlowForge.App.Tests;
 
+[Collection("AvaloniaControl")]
 public sealed class NodeCanvasTests
 {
     [Fact]

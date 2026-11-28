@@ -9,9 +9,10 @@ namespace FlowForge.App.Diagnostics;
 /// <param name="Seed">场景确定性种子。</param>
 /// <param name="Timestamp">采样窗口结束时间。</param>
 /// <param name="Interval">采样窗口时长。</param>
-/// <param name="RenderedFrames">窗口内实际调用画布 Render 的次数。</param>
+/// <param name="RenderedFrames">窗口内背景层实际调用画布 Render 的次数。</param>
 /// <param name="FramesPerSecond">按窗口时长折算的实际 FPS。</param>
 /// <param name="WorkingSetBytes">采样时进程 WorkingSet64。</param>
+/// <param name="RenderedSceneOperations">窗口内节点与连线 retained <c>ICustomDrawOperation.Render</c> 实际执行总次数。</param>
 public sealed record PerfSample(
     int NodeCount,
     int Seed,
@@ -19,7 +20,8 @@ public sealed record PerfSample(
     TimeSpan Interval,
     long RenderedFrames,
     double FramesPerSecond,
-    long WorkingSetBytes);
+    long WorkingSetBytes,
+    long RenderedSceneOperations = 0);
 
 /// <summary>
 /// 表示一次完整性能采样运行及其聚合指标。
@@ -47,6 +49,43 @@ public sealed record PerfRunResult(
         ? 0
         : Samples.Average(sample => sample.FramesPerSecond);
 
+    /// <summary>所有采样窗口 FPS 的中位数（P50）。</summary>
+    public double MedianFramesPerSecond => CalculatePercentile(0.50);
+
+    /// <summary>所有采样窗口 FPS 的 95 分位数（P95）。</summary>
+    public double P95FramesPerSecond => CalculatePercentile(0.95);
+
+    /// <summary>最低 1% 采样窗口的平均 FPS（1% low），用于暴露尾延迟与卡顿。</summary>
+    public double OnePercentLowFramesPerSecond => CalculateOnePercentLow();
+
+    /// <summary>所有采样窗口中的最低 FPS。</summary>
+    public double MinFramesPerSecond => Samples.Count == 0
+        ? 0
+        : Samples.Min(sample => sample.FramesPerSecond);
+
+    /// <summary>所有采样窗口中的最高 FPS。</summary>
+    public double MaxFramesPerSecond => Samples.Count == 0
+        ? 0
+        : Samples.Max(sample => sample.FramesPerSecond);
+
+    /// <summary>所有采样窗口 FPS 的总体标准差。</summary>
+    public double StandardDeviationFramesPerSecond => CalculateStandardDeviation();
+
+    /// <summary>所有采样窗口内节点与连线绘制操作累计执行次数。</summary>
+    public long TotalRenderedSceneOperations => Samples.Sum(sample => sample.RenderedSceneOperations);
+
+    /// <summary>采样期间每秒实际执行的节点/连线绘制操作均速。</summary>
+    public double AverageSceneOperationsPerSecond
+    {
+        get
+        {
+            var totalSeconds = Samples.Sum(sample => sample.Interval.TotalSeconds);
+            return totalSeconds <= double.Epsilon
+                ? 0
+                : TotalRenderedSceneOperations / totalSeconds;
+        }
+    }
+
     /// <summary>所有采样窗口中的最高 WorkingSet64。</summary>
     public long PeakWorkingSetBytes => Samples.Count == 0
         ? 0
@@ -59,5 +98,58 @@ public sealed record PerfRunResult(
     public string ToJson()
     {
         return JsonSerializer.Serialize(this, JsonOptions);
+    }
+
+    private double CalculatePercentile(double percentile)
+    {
+        if (Samples.Count == 0)
+        {
+            return 0;
+        }
+
+        var sorted = Samples.Select(sample => sample.FramesPerSecond).OrderBy(value => value).ToArray();
+        if (sorted.Length == 1)
+        {
+            return sorted[0];
+        }
+
+        var position = percentile * (sorted.Length - 1);
+        var lowerIndex = (int)Math.Floor(position);
+        var upperIndex = (int)Math.Ceiling(position);
+        if (lowerIndex == upperIndex)
+        {
+            return sorted[lowerIndex];
+        }
+
+        var fraction = position - lowerIndex;
+        return sorted[lowerIndex] + (sorted[upperIndex] - sorted[lowerIndex]) * fraction;
+    }
+
+    private double CalculateOnePercentLow()
+    {
+        if (Samples.Count == 0)
+        {
+            return 0;
+        }
+
+        var sorted = Samples.Select(sample => sample.FramesPerSecond).OrderBy(value => value).ToArray();
+        var count = Math.Max(1, (int)Math.Ceiling(sorted.Length * 0.01));
+        return sorted.Take(count).Average();
+    }
+
+    private double CalculateStandardDeviation()
+    {
+        if (Samples.Count == 0)
+        {
+            return 0;
+        }
+
+        var mean = AverageFramesPerSecond;
+        var variance = Samples.Average(sample =>
+        {
+            var delta = sample.FramesPerSecond - mean;
+            return delta * delta;
+        });
+        return Math.Sqrt(variance);
     }
 }
