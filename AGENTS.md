@@ -155,7 +155,7 @@ public interface INode
 - **拓扑排序**：基于 Kahn 算法，检测到环抛 `CyclicGraphException`
 - **执行模式**：默认**流式**——节点输出端口一旦写入数据，下游可立即消费（不等节点完全结束）
 - **错误处理**：单节点抛异常 → 整个工作流标记 Failed，已运行节点不回滚（v1 不做事务）
-- **取消**：用户点 Stop → CancellationTokenSource 触发 → 所有节点应在 200ms 内停止
+- **取消**：用户点 Stop → CancellationTokenSource 触发协作式取消（协作节点应在 200ms 内停止），并可按 [ADR-0008](docs/decisions/0008-backpressure-cancellation-and-secret-hardening.md) 配置单节点超时（`ExecutionOptions.NodeTimeout`）与取消宽限兜底（`ExecutionOptions.CancellationGracePeriod`）
 
 ### 4.4 序列化格式（工作流文件 `.ffw`）
 

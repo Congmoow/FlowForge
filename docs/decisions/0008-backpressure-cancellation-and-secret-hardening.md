@@ -1,6 +1,6 @@
 # ADR-0008: 有界背压、取消超时语义与跨平台密钥存储加固
 
-**Status**: Proposed  
+**Status**: Accepted  
 **Date**: 2026-11-28  
 **Refines**: ADR-0003, ADR-0007
 
@@ -44,3 +44,9 @@
 - Positive: macOS 不再通过进程 argv 暴露密钥，Linux 不再吞掉 keyring 故障，外部进程弹窗挂起不再永久冻结 UI，清空/未保存孤儿密钥可被回收。
 - Negative: 若工作流图存在自环式或非标准单线程回环等待（已由拓扑排序禁止）或同步消费者死锁，有界容量会更快暴露阻塞问题。
 - Trade-offs: `CsvDataSourceConfig.BatchSize` 默认为 `0` 以维持现有“解析校验全通过后再写出”的测试与样例语义；大文件流式场景显式设置 `BatchSize > 0` 启用分批流式输出。macOS/Linux 密钥库适配器的协议格式与错误处理通过单元测试严格校验，真实桌面钥匙串解锁仍需对应平台人工桌面验证。
+
+## Validation
+
+- R5（`3bbda6d`）：`ChannelEdgeRouterTests` 验证容量 1 时的 `WriteAsync` 背压阻塞/消费解锁与阻塞中取消；`CsvDataSourceNodeTests` 验证 `ReadRowsStreamAsync` 逐行流式与 `CSV(BatchSize=2) → Channel(1) → Foreach → Console` 端到端流式消费。
+- R6（`39ce9e6`）：`WorkflowSchedulerTests` 与 `ChannelEdgeRouterTests` 验证 `NodeTimeoutException` 超时失败与兄弟节点取消、`UpstreamCompletedWithoutOutputException` 上游空完成检测、`CancellationGracePeriod` 不响应节点宽限取消；`MainWindowViewModelTests` 验证失败后兄弟节点脱离 `Running` 状态。
+- R11（`35ae1ed`）：`MacOsKeychainSecretStoreTests`、`LinuxSecretServiceSecretStoreTests`、`SecretStoreContractTests`（含真实子进程 `ProcessRunner` 超时终止测试）和 `ConfigEditorTests` 验证 stdin `-X` 写入、stderr 故障识别、超时保护、密码清除和未保存孤儿密钥清理。全仓 Release 构建 0 警告 0 错误，376/376 测试通过，ViewModels 行覆盖率 97.31%、Core 行覆盖率 88.80%。
