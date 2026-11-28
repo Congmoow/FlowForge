@@ -78,6 +78,23 @@ public sealed class ForeachNodeTests
         context.GetOutput(node.ItemOutput).Should().Be("first");
     }
 
+    [Fact]
+    public async Task ExecuteAsync_MultipleInputBatches_StreamsEveryItemAcrossBatchesAsync()
+    {
+        var node = new ForeachNode();
+        var context = new TestExecutionContext();
+        context.SetInputStream<IEnumerable>(
+            node.ItemsInput,
+            new object?[] { "a", "b" },
+            null,
+            new object?[] { "c" });
+
+        await node.ExecuteAsync(context, CancellationToken.None);
+
+        context.WriteCount.Should().Be(3);
+        context.GetOutput(node.ItemOutput).Should().Be("c");
+    }
+
     private sealed class CancelOnSecondMoveEnumerable(
         CancellationTokenSource cancellation,
         object?[] values) : IEnumerable

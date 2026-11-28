@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using FlowForge.Core.Abstractions;
 using FlowForge.Core.Nodes.Internal;
@@ -10,13 +11,16 @@ namespace FlowForge.Core.Nodes.DataSource;
 /// <param name="FilePath">要读取的 CSV 文件路径。</param>
 /// <param name="HasHeader">是否将第一行作为列名。</param>
 /// <param name="Delimiter">字段分隔符。</param>
+/// <param name="BatchSize">流式分批写出的每批行数；为 0 时保持整文件校验后单批写出。</param>
 public sealed record CsvDataSourceConfig(
     [property: ConfigField(Label = "文件路径", Editor = "FilePicker", Required = true, Order = 0)]
     string FilePath = "",
     [property: ConfigField(Label = "包含表头", Editor = "ComboBox", Options = "true,false", Order = 1)]
     bool HasHeader = true,
     [property: ConfigField(Label = "分隔符", Editor = "TextBox", Order = 2)]
-    char Delimiter = ',') : INodeConfig;
+    char Delimiter = ',',
+    [property: ConfigField(Label = "流式批大小（0=全量）", Editor = "NumericUpDown", Min = 0, Max = 100000, Order = 3)]
+    int BatchSize = 0) : INodeConfig;
 
 /// <summary>
 /// 异步读取 CSV 文件并输出按列名组织的行集合。
@@ -95,6 +99,7 @@ public sealed class CsvDataSourceNode : INode
 
     /// <summary>
     /// 异步读取并解析 CSV 文件，然后写入行输出端口。
+    /// 当 <see cref="CsvDataSourceConfig.BatchSize"/> 大于 0 时按批流式写出，否则保持单批全量校验后写出。
     /// </summary>
     /// <param name="ctx">当前节点的执行上下文。</param>
     /// <param name="ct">用于取消文件读取和输出写入的令牌。</param>
@@ -103,15 +108,52 @@ public sealed class CsvDataSourceNode : INode
     public async ValueTask ExecuteAsync(IExecutionContext ctx, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        if (_config.BatchSize < 0)
+        {
+            throw new InvalidOperationException("CSV 流式批大小不能为负数。");
+        }
 
-        var rows = await ReadRowsAsync(_config, ct).ConfigureAwait(false);
+        if (_config.BatchSize > 0)
+        {
+            var batch = new List<Dictionary<string, string>>(_config.BatchSize);
+            var wroteAny = false;
+            await foreach (var row in ReadRowsStreamAsync(ct).ConfigureAwait(false))
+            {
+                batch.Add(row);
+                if (batch.Count >= _config.BatchSize)
+                {
+                    await ctx.WriteAsync(RowsOutput, batch, ct).ConfigureAwait(false);
+                    wroteAny = true;
+                    batch = new List<Dictionary<string, string>>(_config.BatchSize);
+                }
+            }
+
+            if (batch.Count > 0 || !wroteAny)
+            {
+                await ctx.WriteAsync(RowsOutput, batch, ct).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        var rows = new List<Dictionary<string, string>>();
+        await foreach (var row in ReadRowsStreamAsync(ct).ConfigureAwait(false))
+        {
+            rows.Add(row);
+        }
+
         await ctx.WriteAsync(RowsOutput, rows, ct).ConfigureAwait(false);
     }
 
-    private static async Task<IEnumerable<Dictionary<string, string>>> ReadRowsAsync(
-        CsvDataSourceConfig config,
-        CancellationToken ct)
+    /// <summary>
+    /// 以逐行异步流的方式读取并解析 CSV 文件，避免一次性将大文件全部物化进内存。
+    /// </summary>
+    /// <param name="ct">用于取消文件读取的令牌。</param>
+    /// <returns>按行产出的异步流。</returns>
+    public async IAsyncEnumerable<Dictionary<string, string>> ReadRowsStreamAsync(
+        [EnumeratorCancellation] CancellationToken ct = default)
     {
+        var config = _config;
         ValidateDelimiter(config.Delimiter);
         ct.ThrowIfCancellationRequested();
 
@@ -131,11 +173,10 @@ public sealed class CsvDataSourceNode : INode
             bufferSize: 4096,
             leaveOpen: true);
 
-        var rows = new List<Dictionary<string, string>>();
         var firstLine = await reader.ReadLineAsync(ct).ConfigureAwait(false);
         if (firstLine is null)
         {
-            return rows;
+            yield break;
         }
 
         var firstFields = ParseLine(firstLine, config.Delimiter, 1);
@@ -152,17 +193,16 @@ public sealed class CsvDataSourceNode : INode
             headers = Enumerable.Range(1, firstFields.Count)
                 .Select(index => $"Column{index}")
                 .ToArray();
-            rows.Add(CreateRow(headers, firstFields, 1));
+            yield return CreateRow(headers, firstFields, 1);
         }
 
         while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
         {
+            ct.ThrowIfCancellationRequested();
             var fields = ParseLine(line, config.Delimiter, nextLineNumber);
-            rows.Add(CreateRow(headers, fields, nextLineNumber));
+            yield return CreateRow(headers, fields, nextLineNumber);
             nextLineNumber++;
         }
-
-        return rows;
     }
 
     private static void ValidateDelimiter(char delimiter)
