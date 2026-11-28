@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace FlowForge.Core.Serialization;
@@ -30,6 +31,9 @@ public interface IWorkflowMigration
 /// </summary>
 public sealed class WorkflowMigrator
 {
+    /// <summary>当前支持的工作流 schema 版本。</summary>
+    public const int CurrentSchemaVersion = 1;
+
     private readonly Dictionary<int, IWorkflowMigration> _migrations;
 
     /// <summary>
@@ -43,6 +47,15 @@ public sealed class WorkflowMigrator
     }
 
     /// <summary>
+    /// 创建包含内置迁移链（v0→v1）的默认迁移器。
+    /// </summary>
+    /// <returns>默认迁移器实例。</returns>
+    public static WorkflowMigrator CreateDefault()
+    {
+        return new WorkflowMigrator([new V0ToV1WorkflowMigration()]);
+    }
+
+    /// <summary>
     /// 将文档升级到当前 schema 版本。
     /// </summary>
     /// <param name="document">待升级的 JSON 根对象。</param>
@@ -51,8 +64,13 @@ public sealed class WorkflowMigrator
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var version = document["schemaVersion"]?.GetValue<int>() ?? 0;
-        while (version < 1)
+        var version = ResolveSchemaVersion(document);
+        if (version < 0 || version > CurrentSchemaVersion)
+        {
+            throw new NotSupportedException($"不支持 schema 版本 {version}。");
+        }
+
+        while (version < CurrentSchemaVersion)
         {
             if (!_migrations.TryGetValue(version, out var migration))
             {
@@ -63,12 +81,27 @@ public sealed class WorkflowMigrator
             version = migration.ToVersion;
         }
 
-        if (version != 1)
+        if (version != CurrentSchemaVersion)
         {
             throw new NotSupportedException($"不支持 schema 版本 {version}。");
         }
 
         return document;
+    }
+
+    private static int ResolveSchemaVersion(JsonObject document)
+    {
+        if (!document.TryGetPropertyValue("schemaVersion", out var versionNode) || versionNode is null)
+        {
+            return 0;
+        }
+
+        if (versionNode is JsonValue jsonValue && jsonValue.TryGetValue<int>(out var parsedVersion))
+        {
+            return parsedVersion;
+        }
+
+        throw new JsonException("工作流 schemaVersion 必须是整数。");
     }
 }
 
