@@ -15,6 +15,8 @@
     th, td { padding: .55rem .7rem; border: 1px solid #d8dee8; text-align: left; }
     th { background: #eff6ff; }
     code { background: #f1f5f9; padding: .1rem .3rem; }
+    pre { background: #f1f5f9; padding: .85rem 1rem; overflow-x: auto; border: 1px solid #e2e8f0; }
+    pre code { background: transparent; padding: 0; }
     .note { color: #475569; }
     .pass { color: #15803d; font-weight: 600; }
     .evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
@@ -70,7 +72,15 @@
   </div>
 
   <h2>运行入口与截图</h2>
-  <p><code>dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release --no-build -- --perf --nodes &lt;100|250|500|1000&gt; --commit &lt;git-commit&gt; --output artifacts/perf/fps-&lt;N&gt;-&lt;git-commit&gt;.json</code></p>
+  <p class="note">按 ADR-0006 证据规则，复现采样必须提供完整的提交号与 <code>FLOWFORGE_PERF_CPU</code> / <code>FLOWFORGE_PERF_GPU</code> / <code>DOTNET_SDK_VERSION</code> 环境元数据；推荐使用仓库脚本自动采集并注入：</p>
+  <pre><code>.\eng\run-perf-sample.ps1 -Nodes 100,250,500,1000 -CaptureScreenshot</code></pre>
+  <p class="note">如需手动调用 <code>dotnet run</code>，先显式设置环境变量后再执行（以 Windows PowerShell / pwsh 为例）：</p>
+  <pre><code>$env:FLOWFORGE_PERF_CPU = (Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Name -First 1).Trim()
+$env:FLOWFORGE_PERF_GPU = ((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name.Trim() }) -join '; ')
+$env:DOTNET_SDK_VERSION = (dotnet --version).Trim()
+$commit = (git rev-parse --short HEAD).Trim()
+dotnet build src/FlowForge.App/FlowForge.App.csproj --configuration Release
+dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release --no-build -- --perf --nodes &lt;100|250|500|1000&gt; --commit $commit --output "artifacts/perf/fps-&lt;N&gt;-$commit.json"</code></pre>
   <p>1000 节点真实窗口截图：<a href="flowforge-1000-7764672.png">flowforge-1000-7764672.png</a>。截图命名中的 hash 对应被测代码提交。</p>
 
   <h2>BenchmarkDotNet 摘要</h2>
