@@ -53,10 +53,10 @@ jobs:
           --collect "XPlat Code Coverage"
           --results-directory artifacts/coverage
 
-      - name: Windows 覆盖率门禁
+      - name: Windows 覆盖率门禁（ViewModels + Core）
         if: matrix.coverage
         shell: pwsh
-        run: .\eng\verify-viewmodel-coverage.ps1 -CoverageRoot artifacts/coverage -MinimumPercent 93.08
+        run: .\eng\verify-viewmodel-coverage.ps1 -CoverageRoot artifacts/coverage -MinimumPercent 93.08 -MinimumCorePercent 85
 
       - name: Windows 上传 Cobertura 覆盖率产物
         if: always() && matrix.coverage

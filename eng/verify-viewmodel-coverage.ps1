@@ -1,8 +1,10 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string] $CoverageRoot,
 
-    [double] $MinimumPercent = 93.08
+    [double] $MinimumPercent = 93.08,
+
+    [double] $MinimumCorePercent = 85.0
 )
 
 Set-StrictMode -Version Latest
@@ -28,43 +30,65 @@ if ($coverageFiles.Count -eq 0) {
     throw "未找到 Cobertura 报告：$CoverageRoot"
 }
 
-$allLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-$coveredLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$vmAllLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$vmCoveredLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$coreAllLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$coreCoveredLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
 foreach ($coverageFile in $coverageFiles) {
     $xml = [System.Xml.XmlDocument]::new()
     $xml.Load($coverageFile.FullName)
 
-    foreach ($class in @($xml.SelectNodes('/coverage/packages/package/classes/class'))) {
-        $fileName = [string] $class.GetAttribute('filename')
-        $normalizedFileName = $fileName.Replace('\', '/')
-        if ($normalizedFileName -notmatch '(?i)(^|/)FlowForge\.App/ViewModels/') {
-            continue
-        }
+    foreach ($package in @($xml.SelectNodes('/coverage/packages/package'))) {
+        $packageName = [string] $package.GetAttribute('name')
+        foreach ($class in @($package.SelectNodes('./classes/class'))) {
+            $fileName = ([string] $class.GetAttribute('filename')).Replace('\', '/')
 
-        foreach ($line in @($class.SelectNodes('./lines/line'))) {
-            $lineNumber = [string] $line.GetAttribute('number')
-            $lineHits = [int] $line.GetAttribute('hits')
-            $key = '{0}:{1}' -f $normalizedFileName, $lineNumber
-            [void] $allLines.Add($key)
-            if ($lineHits -gt 0) {
-                [void] $coveredLines.Add($key)
+            if ($fileName -match '(?i)(FlowForge\.App/ViewModels/.+)$') {
+                $canonicalFile = $Matches[1]
+                foreach ($line in @($class.SelectNodes('./lines/line'))) {
+                    $key = '{0}:{1}' -f $canonicalFile, ([string] $line.GetAttribute('number'))
+                    [void] $vmAllLines.Add($key)
+                    if ([int] $line.GetAttribute('hits') -gt 0) {
+                        [void] $vmCoveredLines.Add($key)
+                    }
+                }
+            }
+
+            if ($packageName -eq 'FlowForge.Core' -and $fileName -match '(?i)(FlowForge\.Core/.+)$') {
+                $canonicalFile = $Matches[1]
+                foreach ($line in @($class.SelectNodes('./lines/line'))) {
+                    $key = '{0}:{1}' -f $canonicalFile, ([string] $line.GetAttribute('number'))
+                    [void] $coreAllLines.Add($key)
+                    if ([int] $line.GetAttribute('hits') -gt 0) {
+                        [void] $coreCoveredLines.Add($key)
+                    }
+                }
             }
         }
     }
 }
 
-if ($allLines.Count -eq 0) {
+if ($vmAllLines.Count -eq 0) {
     throw 'Cobertura 报告中没有 FlowForge.App/ViewModels 行。'
 }
 
-$coveragePercent = 100.0 * $coveredLines.Count / $allLines.Count
-$summary = 'ViewModels 行覆盖率：{0:N2}%（{1}/{2}，{3} 个报告）' -f `
-    $coveragePercent, $coveredLines.Count, $allLines.Count, $coverageFiles.Count
-Add-CoverageSummary $summary
-
-if ($coveragePercent -lt $MinimumPercent) {
-    throw ('ViewModels 行覆盖率 {0:N2}% 低于阈值 {1:N2}%。' -f $coveragePercent, $MinimumPercent)
+if ($coreAllLines.Count -eq 0) {
+    throw 'Cobertura 报告中没有 FlowForge.Core 行。'
 }
 
-Add-CoverageSummary ('覆盖率门禁通过：阈值 {0:N2}%。' -f $MinimumPercent)
+$vmPercent = 100.0 * $vmCoveredLines.Count / $vmAllLines.Count
+$corePercent = 100.0 * $coreCoveredLines.Count / $coreAllLines.Count
+
+Add-CoverageSummary ('ViewModels 行覆盖率：{0:N2}%（{1}/{2}，{3} 个报告）' -f $vmPercent, $vmCoveredLines.Count, $vmAllLines.Count, $coverageFiles.Count)
+Add-CoverageSummary ('FlowForge.Core 行覆盖率：{0:N2}%（{1}/{2}，{3} 个报告）' -f $corePercent, $coreCoveredLines.Count, $coreAllLines.Count, $coverageFiles.Count)
+
+if ($vmPercent -lt $MinimumPercent) {
+    throw ('ViewModels 行覆盖率 {0:N2}% 低于阈值 {1:N2}%。' -f $vmPercent, $MinimumPercent)
+}
+
+if ($corePercent -lt $MinimumCorePercent) {
+    throw ('FlowForge.Core 行覆盖率 {0:N2}% 低于阈值 {1:N2}%。' -f $corePercent, $MinimumCorePercent)
+}
+
+Add-CoverageSummary ('覆盖率门禁通过：ViewModels ≥ {0:N2}%，Core ≥ {1:N2}%。' -f $MinimumPercent, $MinimumCorePercent)

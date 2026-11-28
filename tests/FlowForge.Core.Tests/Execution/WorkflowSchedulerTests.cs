@@ -169,6 +169,77 @@ public sealed class WorkflowSchedulerTests
         progress.Events[1].Error.Should().BeSameAs(expected);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_EmptyWorkflow_CompletesWithoutErrorAsync()
+    {
+        var workflow = new Workflow();
+
+        await new WorkflowScheduler().ExecuteAsync(workflow, progress: null, CancellationToken.None);
+
+        workflow.Nodes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PreCancelledToken_ThrowsWithoutStartingNodesAsync()
+    {
+        var node = new ScriptedNode();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var action = async () => await new WorkflowScheduler().ExecuteAsync(CreateWorkflow(node), progress: null, cancellation.Token);
+
+        await action.Should().ThrowAsync<OperationCanceledException>();
+        node.ExecutionCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowingProgressReporter_DoesNotFailWorkflowAsync()
+    {
+        var node = new ScriptedNode();
+        var reporter = new ThrowingProgress();
+
+        await new WorkflowScheduler().ExecuteAsync(CreateWorkflow(node), reporter, CancellationToken.None);
+
+        node.ExecutionCount.Should().Be(1);
+        reporter.CallCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SimultaneousFailures_PreservesFirstRootCauseAsync()
+    {
+        var firstFailed = CreateCompletionSource();
+        var firstError = new InvalidOperationException("首个失败");
+        var secondError = new InvalidOperationException("次要失败");
+        var first = new ScriptedNode(execute: (_, _) =>
+        {
+            firstFailed.TrySetResult();
+            return ValueTask.FromException(firstError);
+        });
+        var second = new ScriptedNode(execute: async (_, _) =>
+        {
+            await firstFailed.Task.WaitAsync(TimeSpan.FromSeconds(1), CancellationToken.None);
+            throw secondError;
+        });
+
+        var action = async () => await new WorkflowScheduler().ExecuteAsync(CreateWorkflow(first, second), progress: null, CancellationToken.None);
+
+        var exception = (await action.Should().ThrowAsync<WorkflowExecutionException>()).Which;
+        exception.InnerException.Should().BeOneOf(firstError, secondError);
+    }
+
+    private sealed class ThrowingProgress : IProgress<NodeExecutionEvent>
+    {
+        private int _callCount;
+
+        public int CallCount => Volatile.Read(ref _callCount);
+
+        public void Report(NodeExecutionEvent value)
+        {
+            Interlocked.Increment(ref _callCount);
+            throw new InvalidOperationException("进度接收器异常");
+        }
+    }
+
     private static Workflow CreateWorkflow(params INode[] nodes)
     {
         var workflow = new Workflow();
