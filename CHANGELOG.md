@@ -6,17 +6,27 @@
 
 ## [Unreleased]
 
+### Added
+
+- 支持画布节点与连线的选中高亮、`Delete`/`Backspace` 快捷键删除、编辑菜单「删除所选」和画布右键上下文菜单，并将节点添加、连线添加与多选删除完整接入 `CommandHistory` 撤销/重做栈。
+- 新增 `--startup-probe` 冷启动耗时探针与 `--load-probe` 100 节点 `.ffw` 完整磁盘加载探针，并在 `docs/perf/` 归档 commit `139cbec` 的 Windows Release 实测 JSON 证据。
+- 新增 `NodeCanvas.SceneOperationRenderCount` 与 `PerfSample.RenderedSceneOperations` 追踪节点/连线 `ICustomDrawOperation.Render` 实际执行次数，并在 `PerfRunResult` 中增加中位数、P95、1% low、最小/最大值与标准差统计。
+- 在 `eng/verify-viewmodel-coverage.ps1` 与 CI 中新增路径归一化的 `FlowForge.Core` 合并行覆盖率门禁（≥ 85.00%），并补充 `WorkflowScheduler`、`ChannelEdgeRouter`、`PluginLoader` 与序列化迁移分支测试。
+- 新增 `docs/releases/v0.1.0-evidence.md` 记录经实测核验的 `v0.1.0` 三平台 GitHub Release 产物与 SHA-256 摘要。
+
 ### Fixed
 
 - 修复属性面板撤销命令绑定可变 `SelectedNode` 导致的写错节点配置与空引用异常，并在异步保存密钥/选择文件前捕获目标节点。
 - 修复新建/打开工作流后 `NodeCanvas` 未对账 `Reset` 前节点订阅及未清空命令历史导致的幽灵节点渲染问题。
+- 修复 `WorkflowSerializer.LoadAsync` 未接入 `WorkflowMigrator` 及静默接受缺失/非法 `schemaVersion` 的问题，现显式将缺失版本按 v0 迁移并拒绝非整数或不支持的版本。
+- 修复 `WorkflowSchedulerTests` 取消预算测试将 FluentAssertions 冷启动/JIT 耗时计入 200ms 计时窗口的问题，并串行化 Avalonia 控件测试集消除无头静态初始化竞态。
 - 修正 Release workflow 归档名称匹配，并支持对既有 tag 手动触发发布流程。
 
 ### Changed
 
-- 为 `.github/workflows/release.yml` 增加三平台构建与测试前置门禁（`verify` job），阻止测试失败的 tag 进入打包与发布。
+- 为 `.github/workflows/release.yml` 增加三平台构建与测试前置门禁（`verify` job）、90 天产物留存与 `SHA256SUMS.txt` 校验和自动生成；为 `.github/workflows/ci.yml` 增加并发取消、超时上限与三平台 `.trx` 90 天留存。
 - 新增 `eng/run-perf-sample.ps1` 并在 README 与性能报告中补全 `FLOWFORGE_PERF_CPU`、`FLOWFORGE_PERF_GPU`、`DOTNET_SDK_VERSION` 和 `--commit` 元数据注入说明。
-- 在 README、性能报告与 ADR-0006 中补充 `7764672` 对应 `main` 侧等价提交 `86b9068` 的说明，并同步修正 `AGENTS.md`/`CLAUDE.md` 中 `ADR-0003` 的文件名引用。
+- 在 README、性能报告与 ADR-0006 中补充 `7764672` 对应 `main` 侧等价提交 `86b9068` 的说明、三代采样 13% FPS 差异原因（`4b6dc45` 有界平移修复），并同步修正 `AGENTS.md`/`CLAUDE.md` 中 `ADR-0003` 的文件名引用。
 
 ## [0.1.0] - 2026-08-05
 

@@ -18,6 +18,7 @@ jobs:
   verify:
     name: Verify (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: true
       matrix:
@@ -53,6 +54,7 @@ jobs:
     name: Package (${{ matrix.label }})
     needs: verify
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -87,12 +89,14 @@ jobs:
         with:
           name: FlowForge-${{ matrix.rid }}
           path: artifacts/release/FlowForge-*-${{ matrix.rid }}.*
+          retention-days: 90
           if-no-files-found: error
 
   publish:
     name: Publish GitHub Release
     needs: package
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: 下载全部平台产物
@@ -101,15 +105,27 @@ jobs:
           path: artifacts/release
           merge-multiple: true
 
-      - name: 发布 Release
+      - name: 生成校验和并发布 Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          $assets = Get-ChildItem -LiteralPath artifacts/release -File |
-              ForEach-Object { $_.FullName }
-          if ($assets.Count -ne 3) {
-              throw "期望 3 个平台产物，实际找到 $($assets.Count) 个。"
+          $archives = @(Get-ChildItem -LiteralPath artifacts/release -File | Sort-Object Name)
+          if ($archives.Count -ne 3) {
+              throw "期望 3 个平台产物，实际找到 $($archives.Count) 个。"
           }
+          $checksumPath = Join-Path (Resolve-Path artifacts/release).Path "SHA256SUMS.txt"
+          $checksumLines = foreach ($file in $archives) {
+              $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $($file.Name)"
+          }
+          [System.IO.File]::WriteAllLines($checksumPath, $checksumLines, [System.Text.UTF8Encoding]::new($false))
+          if ($env:GITHUB_STEP_SUMMARY) {
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "### Release $env:RELEASE_TAG SHA256SUMS" -Encoding utf8
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '```' -Encoding utf8
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $checksumLines -Encoding utf8
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '```' -Encoding utf8
+          }
+          $assets = @($archives | ForEach-Object { $_.FullName }) + @($checksumPath)
           gh release create $env:RELEASE_TAG @assets --repo "${{ github.repository }}" --title "FlowForge $env:RELEASE_TAG" --generate-notes
