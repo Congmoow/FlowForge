@@ -139,6 +139,60 @@ public sealed class PluginLoaderTests
         weakContext.IsAlive.Should().BeFalse();
     }
 
+    [Fact]
+    public void LoadAll_MissingDirectory_ReturnsEmptyReportWithoutDiagnostics()
+    {
+        var missingPath = Path.Combine(Path.GetTempPath(), $"flowforge-missing-{Guid.NewGuid():N}");
+        using var loader = new PluginLoader(new NodeRegistry(), missingPath);
+
+        var report = loader.LoadAll();
+
+        report.LoadedPluginCount.Should().Be(0);
+        report.RegisteredDefinitionCount.Should().Be(0);
+        report.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void LoadAll_CoreAssemblyInPluginDirectory_SkipsWithWarningDiagnostic()
+    {
+        using var directory = PluginDirectory.Create();
+        directory.CopyAssembly(typeof(INode).Assembly.Location, "FlowForge.Core.dll");
+        using var loader = new PluginLoader(new NodeRegistry(), directory.Path);
+
+        var report = loader.LoadAll();
+
+        report.LoadedPluginCount.Should().Be(0);
+        report.Diagnostics.Should().ContainSingle(d =>
+            d.Severity == PluginDiagnosticSeverity.Warning
+            && d.Message.Contains("FlowForge.Core.dll", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LoadAll_PluginWithoutParameterlessConstructor_ReportsErrorDiagnostic()
+    {
+        using var directory = PluginDirectory.Create();
+        directory.CopyAssembly(typeof(ExplicitTestPlugin).Assembly.Location, "parameterized-plugin.dll");
+        using var loader = new PluginLoader(new NodeRegistry(), directory.Path);
+
+        var report = loader.LoadAll();
+
+        report.Diagnostics.Should().Contain(d =>
+            d.Severity == PluginDiagnosticSeverity.Error
+            && d.Message.Contains("公共无参构造函数", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LoadAll_AfterDispose_ThrowsObjectDisposedException()
+    {
+        using var directory = PluginDirectory.Create();
+        var loader = new PluginLoader(new NodeRegistry(), directory.Path);
+        loader.Dispose();
+
+        var action = () => loader.LoadAll();
+
+        action.Should().Throw<ObjectDisposedException>();
+    }
+
     private static WeakReference LoadSampleAndDispose(string pluginDirectory, NodeRegistry registry)
     {
         var loader = new PluginLoader(registry, pluginDirectory);
@@ -172,6 +226,13 @@ public sealed class PluginLoaderTests
                 "test.plugin.duplicate",
                 static (id, _) => new TestPluginNode(id)),
         ];
+    }
+
+    public sealed class ParameterizedPlugin(string ignored) : INodePlugin
+    {
+        public string Ignored { get; } = ignored;
+
+        public IReadOnlyList<NodeDefinition> Definitions => [];
     }
 
     public sealed class TestPluginNode(Guid id) : INode

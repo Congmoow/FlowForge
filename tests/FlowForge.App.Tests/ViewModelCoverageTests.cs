@@ -93,12 +93,21 @@ public sealed class ViewModelCoverageTests
     }
 
     [Fact]
-    public async Task CompatibilityNode_ExecuteAsync_CompletesAndExposesNoDefinition()
+    public async Task CompatibilityNode_ExecuteAsync_CompletesSynchronouslyAndExposesEmptyContract()
     {
-        var viewModel = new NodeViewModel(Guid.NewGuid(), "legacy", "兼容节点", 0, 0);
+        var id = Guid.NewGuid();
+        var viewModel = new NodeViewModel(id, "legacy", "兼容节点", 0, 0);
 
         viewModel.Definition.Should().BeNull();
-        await viewModel.Node.ExecuteAsync(null!, CancellationToken.None);
+        viewModel.Node.Id.Should().Be(id);
+        viewModel.Node.TypeId.Should().Be("legacy");
+        viewModel.Node.Inputs.Should().BeEmpty();
+        viewModel.Node.Outputs.Should().BeEmpty();
+        viewModel.Node.Config.Should().NotBeNull();
+
+        var execution = viewModel.Node.ExecuteAsync(null!, CancellationToken.None);
+        execution.IsCompletedSuccessfully.Should().BeTrue();
+        await execution;
     }
 
     [Fact]

@@ -141,6 +141,54 @@ public sealed class ChannelEdgeRouterTests
         await action.Should().ThrowAsync<ExecutionPortException>();
     }
 
+    [Fact]
+    public void CreateExecutionContextAndCompleteOutputs_UnknownNode_ThrowsWorkflowReferenceException()
+    {
+        var router = CreateRouter();
+        var unknownId = Guid.NewGuid();
+
+        var createContext = () => router.CreateExecutionContext(unknownId);
+        var completeOutputs = () => router.CompleteOutputs(unknownId);
+
+        createContext.Should().Throw<WorkflowReferenceException>();
+        completeOutputs.Should().Throw<WorkflowReferenceException>();
+    }
+
+    [Fact]
+    public async Task ReadAllAsync_UnconnectedInput_ThrowsUnconnectedInputPortExceptionAsync()
+    {
+        var input = new TestPort<string>("input", "输入");
+        var node = CreateNode(inputs: [input]);
+        var router = CreateRouter(node);
+
+        var action = async () =>
+        {
+            await foreach (var _ in router.CreateExecutionContext(node.Id).ReadAllAsync(input, CancellationToken.None))
+            {
+            }
+        };
+
+        await action.Should().ThrowAsync<UnconnectedInputPortException>();
+    }
+
+    [Fact]
+    public async Task ReadAsync_NullPayloadAndForeignInputPort_HandlesNullAndRejectsForeignPortAsync()
+    {
+        var sourceOutput = new TestPort<string>("output", "输出");
+        var targetInput = new TestPort<string>("input", "输入");
+        var foreignInput = new TestPort<string>("input", "外部输入");
+        var source = CreateNode(outputs: [sourceOutput]);
+        var target = CreateNode(inputs: [targetInput]);
+        var router = CreateRouter(source, target, CreateEdge(source, sourceOutput, target, targetInput));
+
+        await router.CreateExecutionContext(source.Id).WriteAsync(sourceOutput, null, CancellationToken.None);
+        var value = await router.CreateExecutionContext(target.Id).ReadAsync(targetInput, CancellationToken.None);
+        var foreignRead = async () => await router.CreateExecutionContext(target.Id).ReadAsync(foreignInput, CancellationToken.None);
+
+        value.Should().BeNull();
+        await foreignRead.Should().ThrowAsync<ExecutionPortException>();
+    }
+
     private static ChannelEdgeRouter CreateRouter(params object[] elements)
     {
         var workflow = new Workflow();
