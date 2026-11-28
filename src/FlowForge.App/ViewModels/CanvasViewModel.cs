@@ -1,9 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Avalonia;
+using AddEdgeCommand = FlowForge.App.Commands.AddEdgeCommand;
+using AddNodeCommand = FlowForge.App.Commands.AddNodeCommand;
 using CommandHistory = FlowForge.App.Commands.CommandHistory;
 using CompositeCommand = FlowForge.App.Commands.CompositeCommand;
 using MoveNodeEditCommand = FlowForge.App.Commands.MoveNodeEditCommand;
+using RemoveEdgeCommand = FlowForge.App.Commands.RemoveEdgeCommand;
+using RemoveNodeCommand = FlowForge.App.Commands.RemoveNodeCommand;
 using FlowForge.Core.Serialization;
 using ReactiveUI;
 using ReactiveUI.Fody.Helpers;
@@ -28,8 +32,12 @@ public sealed class CanvasViewModel : ReactiveObject
         MoveNodeCommand = ReactiveCommand.Create<MoveNodeRequest>(MoveNode);
         MoveSelectedNodesCommand = ReactiveCommand.Create<Vector>(MoveSelectedNodes);
         SelectNodeCommand = ReactiveCommand.Create<SelectNodeRequest>(SelectNode);
+        SelectEdgeCommand = ReactiveCommand.Create<Guid>(SelectEdge);
         ClearSelectionCommand = ReactiveCommand.Create(ClearSelection);
         AddNodeFromTemplateCommand = ReactiveCommand.Create<AddNodeFromTemplateRequest>(AddNodeFromTemplate);
+        DeleteNodeCommand = ReactiveCommand.Create<Guid>(DeleteNode);
+        DeleteEdgeCommand = ReactiveCommand.Create<Guid>(DeleteEdge);
+        DeleteSelectionCommand = ReactiveCommand.Create(DeleteSelection);
         BeginEdgeDragCommand = ReactiveCommand.Create<BeginEdgeDragRequest>(BeginEdgeDrag);
         UpdateEdgeDragCommand = ReactiveCommand.Create<Point>(UpdateEdgeDrag);
         PreviewEdgeTargetCommand = ReactiveCommand.Create<PortViewModel?>(PreviewEdgeTarget);
@@ -62,6 +70,18 @@ public sealed class CanvasViewModel : ReactiveObject
     /// </summary>
     [Reactive]
     public NodeViewModel? SelectedNode { get; private set; }
+
+    /// <summary>
+    /// 当前选中的连线。
+    /// </summary>
+    [Reactive]
+    public EdgeViewModel? SelectedEdge { get; private set; }
+
+    /// <summary>
+    /// 当前是否存在已选中的节点或连线。
+    /// </summary>
+    public bool HasSelection => Nodes.Any(candidate => candidate.IsSelected)
+        || Edges.Any(candidate => candidate.IsSelected);
 
     /// <summary>
     /// 当前拖拽中的草稿连线。
@@ -97,7 +117,12 @@ public sealed class CanvasViewModel : ReactiveObject
     public ICommand SelectNodeCommand { get; }
 
     /// <summary>
-    /// 清空节点选择的命令。
+    /// 选择连线的命令。
+    /// </summary>
+    public ICommand SelectEdgeCommand { get; }
+
+    /// <summary>
+    /// 清空节点和连线选择的命令。
     /// </summary>
     public ICommand ClearSelectionCommand { get; }
 
@@ -105,6 +130,21 @@ public sealed class CanvasViewModel : ReactiveObject
     /// 从节点模板创建节点的命令。
     /// </summary>
     public ICommand AddNodeFromTemplateCommand { get; }
+
+    /// <summary>
+    /// 删除指定节点及其关联连线的命令。
+    /// </summary>
+    public ICommand DeleteNodeCommand { get; }
+
+    /// <summary>
+    /// 删除指定连线的命令。
+    /// </summary>
+    public ICommand DeleteEdgeCommand { get; }
+
+    /// <summary>
+    /// 删除当前选中节点和连线的命令。
+    /// </summary>
+    public ICommand DeleteSelectionCommand { get; }
 
     /// <summary>
     /// 开始从输出端口拖拽连线的命令。
@@ -149,6 +189,7 @@ public sealed class CanvasViewModel : ReactiveObject
         Nodes.Clear();
         Edges.Clear();
         SelectedNode = null;
+        SelectedEdge = null;
         foreach (var node in nodeSnapshot)
         {
             Nodes.Add(node);
@@ -208,10 +249,11 @@ public sealed class CanvasViewModel : ReactiveObject
             return;
         }
 
+        ClearEdgeSelection();
         switch (request.Gesture)
         {
             case SelectionGesture.Replace:
-                ClearSelection();
+                ClearNodeSelection();
                 node.IsSelected = true;
                 break;
             case SelectionGesture.Add:
@@ -222,49 +264,135 @@ public sealed class CanvasViewModel : ReactiveObject
                 break;
         }
 
-        SelectedNode = Nodes.FirstOrDefault(candidate => candidate.IsSelected);
+        SyncSelection();
+    }
+
+    private void SelectEdge(Guid edgeId)
+    {
+        var edge = Edges.FirstOrDefault(candidate => candidate.Id == edgeId);
+        if (edge is null)
+        {
+            return;
+        }
+
+        ClearNodeSelection();
+        ClearEdgeSelection();
+        edge.IsSelected = true;
+        SyncSelection();
     }
 
     private void ClearSelection()
+    {
+        ClearNodeSelection();
+        ClearEdgeSelection();
+        SyncSelection();
+    }
+
+    internal void SyncSelection()
+    {
+        SelectedNode = Nodes.FirstOrDefault(candidate => candidate.IsSelected);
+        SelectedEdge = Edges.FirstOrDefault(candidate => candidate.IsSelected);
+    }
+
+    private void ClearNodeSelection()
     {
         foreach (var node in Nodes)
         {
             node.IsSelected = false;
         }
+    }
 
-        SelectedNode = null;
+    private void ClearEdgeSelection()
+    {
+        foreach (var edge in Edges)
+        {
+            edge.IsSelected = false;
+        }
     }
 
     private void AddNodeFromTemplate(AddNodeFromTemplateRequest request)
     {
+        NodeViewModel node;
         if (_registry.TryGetDefinition(request.Template.TypeId, out var definition)
             && definition is not null)
         {
             var model = definition.Create(Guid.NewGuid());
-            Nodes.Add(new NodeViewModel(model, definition, request.Position.X, request.Position.Y));
+            node = new NodeViewModel(model, definition, request.Position.X, request.Position.Y);
+        }
+        else
+        {
+            node = new NodeViewModel(
+                Guid.NewGuid(),
+                request.Template.TypeId,
+                request.Template.Title,
+                request.Position.X,
+                request.Position.Y);
+
+            for (var index = 0; index < request.Template.Inputs.Count; index++)
+            {
+                var input = request.Template.Inputs[index];
+                node.Inputs.Add(new PortViewModel(node, input.Id, input.DisplayName, input.Direction, input.DataType, index));
+            }
+
+            for (var index = 0; index < request.Template.Outputs.Count; index++)
+            {
+                var output = request.Template.Outputs[index];
+                node.Outputs.Add(new PortViewModel(node, output.Id, output.DisplayName, output.Direction, output.DataType, index));
+            }
+        }
+
+        _commandHistory.Execute(new AddNodeCommand(this, node));
+    }
+
+    private void DeleteNode(Guid nodeId)
+    {
+        var node = Nodes.FirstOrDefault(candidate => candidate.Id == nodeId);
+        if (node is null)
+        {
             return;
         }
 
-        var node = new NodeViewModel(
-            Guid.NewGuid(),
-            request.Template.TypeId,
-            request.Template.Title,
-            request.Position.X,
-            request.Position.Y);
+        _commandHistory.Execute(new RemoveNodeCommand(this, node));
+    }
 
-        for (var index = 0; index < request.Template.Inputs.Count; index++)
+    private void DeleteEdge(Guid edgeId)
+    {
+        var edge = Edges.FirstOrDefault(candidate => candidate.Id == edgeId);
+        if (edge is null)
         {
-            var input = request.Template.Inputs[index];
-            node.Inputs.Add(new PortViewModel(node, input.Id, input.DisplayName, input.Direction, input.DataType, index));
+            return;
         }
 
-        for (var index = 0; index < request.Template.Outputs.Count; index++)
+        _commandHistory.Execute(new RemoveEdgeCommand(this, edge));
+    }
+
+    private void DeleteSelection()
+    {
+        var selectedNodes = Nodes.Where(candidate => candidate.IsSelected).ToArray();
+        var selectedNodeSet = new HashSet<NodeViewModel>(selectedNodes);
+        var commands = new List<FlowForge.App.Commands.ICommand>(selectedNodes.Length);
+        foreach (var node in selectedNodes)
         {
-            var output = request.Template.Outputs[index];
-            node.Outputs.Add(new PortViewModel(node, output.Id, output.DisplayName, output.Direction, output.DataType, index));
+            commands.Add(new RemoveNodeCommand(this, node));
         }
 
-        Nodes.Add(node);
+        // 已随所选节点一并移除的关联边不再重复构造 RemoveEdgeCommand。
+        foreach (var edge in Edges.Where(candidate =>
+            candidate.IsSelected
+            && !selectedNodeSet.Contains(candidate.Source.Node)
+            && (candidate.Target is null || !selectedNodeSet.Contains(candidate.Target.Node))))
+        {
+            commands.Add(new RemoveEdgeCommand(this, edge));
+        }
+
+        if (commands.Count == 1)
+        {
+            _commandHistory.Execute(commands[0]);
+        }
+        else if (commands.Count > 1)
+        {
+            _commandHistory.Execute(new CompositeCommand(commands));
+        }
     }
 
     private void BeginEdgeDrag(BeginEdgeDragRequest request)
@@ -295,8 +423,9 @@ public sealed class CanvasViewModel : ReactiveObject
             return;
         }
 
-        Edges.Add(new EdgeViewModel(Guid.NewGuid(), DraftEdge.Source, target));
+        var edge = new EdgeViewModel(Guid.NewGuid(), DraftEdge.Source, target);
         ClearDraftEdge();
+        _commandHistory.Execute(new AddEdgeCommand(this, edge));
     }
 
     private void CancelEdgeDrag()

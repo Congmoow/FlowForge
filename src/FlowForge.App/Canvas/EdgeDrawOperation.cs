@@ -24,12 +24,15 @@ public sealed class EdgeDrawOperation : ICustomDrawOperation
     {
         Snapshot = snapshot;
         controlPoints = BezierEdgeShape.CalculateControlPoints(snapshot.StartPoint, snapshot.EndPoint);
+        var strokeWidth = snapshot.IsSelected ? snapshot.StrokeWidth + 1 : snapshot.StrokeWidth;
         Bounds = BezierBounds.GetBounds(
             snapshot.StartPoint,
             snapshot.EndPoint,
-            snapshot.StrokeWidth);
+            strokeWidth);
         renderPoints = CreateRenderPoints(snapshot.StartPoint, snapshot.EndPoint, controlPoints);
-        pen = CanvasPenCache.Get(Color.Parse("#64748B"), snapshot.StrokeWidth);
+        pen = CanvasPenCache.Get(
+            Color.Parse(snapshot.IsSelected ? "#2563EB" : "#64748B"),
+            strokeWidth);
     }
 
     /// <summary>不可变连线绘制快照。</summary>

@@ -19,7 +19,9 @@ public sealed class AddNodeCommand(CanvasViewModel canvas, NodeViewModel node) :
     public void Undo()
     {
         insertionIndex = canvas.Nodes.IndexOf(node);
+        node.IsSelected = false;
         canvas.Nodes.Remove(node);
+        canvas.SyncSelection();
     }
 }
 
@@ -50,20 +52,25 @@ public sealed class RemoveNodeCommand(CanvasViewModel canvas, NodeViewModel node
 
         for (var index = removedEdges.Count - 1; index >= 0; index--)
         {
+            removedEdges[index].Edge.IsSelected = false;
             canvas.Edges.RemoveAt(removedEdges[index].Index);
         }
 
+        node.IsSelected = false;
         canvas.Nodes.RemoveAt(nodeIndex);
+        canvas.SyncSelection();
     }
 
     /// <inheritdoc />
     public void Undo()
     {
-        canvas.Nodes.Insert(nodeIndex, node);
+        canvas.Nodes.Insert(Math.Min(nodeIndex, canvas.Nodes.Count), node);
         foreach (var removed in removedEdges)
         {
             canvas.Edges.Insert(Math.Min(removed.Index, canvas.Edges.Count), removed.Edge);
         }
+
+        canvas.SyncSelection();
     }
 }
 
@@ -83,7 +90,9 @@ public sealed class AddEdgeCommand(CanvasViewModel canvas, EdgeViewModel edge) :
     public void Undo()
     {
         insertionIndex = canvas.Edges.IndexOf(edge);
+        edge.IsSelected = false;
         canvas.Edges.Remove(edge);
+        canvas.SyncSelection();
     }
 }
 
@@ -101,13 +110,16 @@ public sealed class RemoveEdgeCommand(CanvasViewModel canvas, EdgeViewModel edge
             throw new InvalidOperationException("要删除的连线不在画布中。");
         }
 
+        edge.IsSelected = false;
         canvas.Edges.RemoveAt(edgeIndex);
+        canvas.SyncSelection();
     }
 
     /// <inheritdoc />
     public void Undo()
     {
-        canvas.Edges.Insert(edgeIndex, edge);
+        canvas.Edges.Insert(Math.Min(edgeIndex, canvas.Edges.Count), edge);
+        canvas.SyncSelection();
     }
 }
 

@@ -42,6 +42,8 @@
                         <MenuItem Header="撤销" Command="{Binding UndoCommand}" HotKey="Ctrl+Z" />
                         <MenuItem Header="重做" Command="{Binding RedoCommand}" HotKey="Ctrl+Y" />
                         <MenuItem Header="重做" Command="{Binding RedoCommand}" HotKey="Ctrl+Shift+Z" />
+                        <Separator />
+                        <MenuItem Header="删除所选" Command="{Binding Canvas.DeleteSelectionCommand}" />
                     </MenuItem>
                 </Menu>
                 <TextBlock Grid.Column="2"

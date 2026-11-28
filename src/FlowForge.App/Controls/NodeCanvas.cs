@@ -47,6 +47,7 @@ public sealed class NodeCanvas : Panel, IDisposable
     private bool isSpacePressed;
     private CanvasViewModel? observedCanvas;
     private readonly HashSet<NodeViewModel> subscribedNodes = [];
+    private readonly HashSet<EdgeViewModel> subscribedEdges = [];
     private RetainedCanvasScene retainedScene = new();
     private readonly Dictionary<Guid, RetainedOperationVisual> nodeVisuals = [];
     private readonly Dictionary<Guid, RetainedOperationVisual> edgeVisuals = [];
@@ -236,6 +237,28 @@ public sealed class NodeCanvas : Panel, IDisposable
             return;
         }
 
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
+            && Canvas is { } contextCanvas)
+        {
+            Focus();
+            var worldPosition = Viewport.Transform.ViewToWorld(position);
+            var hitNode = FindNodeAt(contextCanvas, worldPosition);
+            if (hitNode is not null)
+            {
+                if (!hitNode.IsSelected)
+                {
+                    contextCanvas.SelectNodeCommand.Execute(new SelectNodeRequest(hitNode.Id, SelectionGesture.Replace));
+                }
+            }
+            else if (FindEdgeAt(contextCanvas, worldPosition) is { } hitEdge)
+            {
+                contextCanvas.SelectEdgeCommand.Execute(hitEdge.Id);
+            }
+
+            ContextMenu = BuildContextMenu(worldPosition);
+            return;
+        }
+
         if (!point.Properties.IsLeftButtonPressed || Canvas is not { } canvas)
         {
             return;
@@ -265,7 +288,15 @@ public sealed class NodeCanvas : Panel, IDisposable
 
         if (node is null)
         {
-            canvas.ClearSelectionCommand.Execute(null);
+            if (FindEdgeAt(canvas, position) is { } hitEdge)
+            {
+                canvas.SelectEdgeCommand.Execute(hitEdge.Id);
+            }
+            else
+            {
+                canvas.ClearSelectionCommand.Execute(null);
+            }
+
             InvalidateVisual();
             e.Handled = true;
             return;
@@ -496,6 +527,32 @@ public sealed class NodeCanvas : Panel, IDisposable
         return null;
     }
 
+    private EdgeViewModel? FindEdgeAt(CanvasViewModel canvas, Point position)
+    {
+        var operationsById = retainedScene.EdgeOperations.ToDictionary(operation => operation.Snapshot.Id);
+        foreach (var edge in canvas.Edges.Reverse())
+        {
+            if (operationsById.TryGetValue(edge.Id, out var operation))
+            {
+                if (operation.HitTest(position))
+                {
+                    return edge;
+                }
+
+                continue;
+            }
+
+            using var fallback = new EdgeDrawOperation(
+                new EdgeDrawSnapshot(edge.Id, edge.StartPoint, edge.EndPoint, EdgeStrokeWidth, edge.IsSelected));
+            if (fallback.HitTest(position))
+            {
+                return edge;
+            }
+        }
+
+        return null;
+    }
+
     private static double Distance(Point first, Point second)
     {
         var delta = first - second;
@@ -523,13 +580,124 @@ public sealed class NodeCanvas : Panel, IDisposable
         e.Handled = true;
     }
 
+    /// <summary>
+    /// 按画布 world 坐标生成右键上下文菜单；命中节点/连线时提供可撤销删除入口。
+    /// </summary>
+    /// <param name="worldPosition">右键点击处的 world 坐标。</param>
+    /// <returns>画布已绑定时返回菜单，否则返回 <see langword="null"/>。</returns>
+    public ContextMenu? BuildContextMenu(Point worldPosition)
+    {
+        if (Canvas is not { } canvas)
+        {
+            return null;
+        }
+
+        var items = new List<object>();
+        var hitNode = FindNodeAt(canvas, worldPosition);
+        if (hitNode is not null)
+        {
+            var selectedNodeCount = canvas.Nodes.Count(candidate => candidate.IsSelected);
+            if (hitNode.IsSelected && selectedNodeCount > 1)
+            {
+                items.Add(new MenuItem
+                {
+                    Header = $"删除所选节点 ({selectedNodeCount})",
+                    Command = canvas.DeleteSelectionCommand,
+                });
+            }
+            else
+            {
+                items.Add(new MenuItem
+                {
+                    Header = "删除节点",
+                    Command = canvas.DeleteNodeCommand,
+                    CommandParameter = hitNode.Id,
+                });
+            }
+        }
+        else if (FindEdgeAt(canvas, worldPosition) is { } hitEdge)
+        {
+            items.Add(new MenuItem
+            {
+                Header = "删除连线",
+                Command = canvas.DeleteEdgeCommand,
+                CommandParameter = hitEdge.Id,
+            });
+        }
+        else
+        {
+            if (Toolbox is { SelectedTemplate: { } template })
+            {
+                items.Add(new MenuItem
+                {
+                    Header = $"在此添加 {template.Title}",
+                    Command = canvas.AddNodeFromTemplateCommand,
+                    CommandParameter = new AddNodeFromTemplateRequest(template, worldPosition),
+                });
+            }
+
+            if (canvas.HasSelection)
+            {
+                items.Add(new MenuItem
+                {
+                    Header = "删除所选",
+                    Command = canvas.DeleteSelectionCommand,
+                });
+            }
+        }
+
+        if (items.Count > 0)
+        {
+            items.Add(new Separator());
+        }
+
+        var undoItem = new MenuItem
+        {
+            Header = "撤销",
+            IsEnabled = canvas.CommandHistory.CanUndo,
+        };
+        undoItem.Click += (_, _) => canvas.CommandHistory.Undo();
+        items.Add(undoItem);
+
+        var redoItem = new MenuItem
+        {
+            Header = "重做",
+            IsEnabled = canvas.CommandHistory.CanRedo,
+        };
+        redoItem.Click += (_, _) => canvas.CommandHistory.Redo();
+        items.Add(redoItem);
+
+        return new ContextMenu { ItemsSource = items };
+    }
+
+    /// <summary>
+    /// 处理画布键盘按键（Space 平移修饰键、Delete/Backspace 删除选中项）。
+    /// </summary>
+    /// <param name="key">按下的按键。</param>
+    /// <returns>画布消费该按键时返回 <see langword="true"/>。</returns>
+    public bool HandleKeyDown(Key key)
+    {
+        if (key == Key.Space)
+        {
+            isSpacePressed = true;
+            return true;
+        }
+
+        if (key is Key.Delete or Key.Back && Canvas is { HasSelection: true } canvas)
+        {
+            canvas.DeleteSelectionCommand.Execute(null);
+            return true;
+        }
+
+        return false;
+    }
+
     /// <inheritdoc />
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Key == Key.Space)
+        if (HandleKeyDown(e.Key))
         {
-            isSpacePressed = true;
             e.Handled = true;
         }
     }
@@ -558,6 +726,7 @@ public sealed class NodeCanvas : Panel, IDisposable
         }
 
         UnsubscribeAllNodes();
+        UnsubscribeAllEdges();
         observedCanvas = canvas;
         if (observedCanvas is not null)
         {
@@ -565,6 +734,7 @@ public sealed class NodeCanvas : Panel, IDisposable
             observedCanvas.Edges.CollectionChanged += OnEdgesChanged;
             observedCanvas.PropertyChanged += OnCanvasPropertyChanged;
             SyncNodeSubscriptions();
+            SyncEdgeSubscriptions();
         }
 
         SyncRetainedScene();
@@ -650,9 +820,54 @@ public sealed class NodeCanvas : Panel, IDisposable
 
     private void OnEdgesChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
     {
+        SyncEdgeSubscriptions();
         SyncRetainedScene();
         SyncRetainedVisuals(arrangeChildren: true);
         InvalidateCanvas();
+    }
+
+    private void SyncEdgeSubscriptions()
+    {
+        var currentEdges = observedCanvas is null
+            ? new HashSet<EdgeViewModel>()
+            : new HashSet<EdgeViewModel>(observedCanvas.Edges);
+        foreach (var edge in subscribedEdges.Where(edge => !currentEdges.Contains(edge)).ToArray())
+        {
+            edge.PropertyChanged -= OnEdgePropertyChanged;
+            subscribedEdges.Remove(edge);
+        }
+
+        foreach (var edge in currentEdges)
+        {
+            if (subscribedEdges.Add(edge))
+            {
+                edge.PropertyChanged += OnEdgePropertyChanged;
+            }
+        }
+    }
+
+    private void UnsubscribeAllEdges()
+    {
+        foreach (var edge in subscribedEdges)
+        {
+            edge.PropertyChanged -= OnEdgePropertyChanged;
+        }
+
+        subscribedEdges.Clear();
+    }
+
+    private void OnEdgePropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
+    {
+        if (sender is not EdgeViewModel edge
+            || !subscribedEdges.Contains(edge)
+            || eventArgs.PropertyName is not (null or nameof(EdgeViewModel.IsSelected) or nameof(EdgeViewModel.EndPoint)))
+        {
+            return;
+        }
+
+        retainedScene.UpdateEdge(edge);
+        SyncRetainedVisuals(arrangeChildren: true);
+        RenderInvalidationVersion++;
     }
 
     private void OnViewportChanged(object? sender, EventArgs eventArgs)
@@ -830,6 +1045,7 @@ public sealed class NodeCanvas : Panel, IDisposable
         }
 
         UnsubscribeAllNodes();
+        UnsubscribeAllEdges();
 
         foreach (var visual in nodeVisuals.Values.Concat(edgeVisuals.Values).ToArray())
         {

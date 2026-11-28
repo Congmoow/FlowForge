@@ -19,4 +19,5 @@ public sealed record EdgeDrawSnapshot(
     Guid Id,
     Point StartPoint,
     Point EndPoint,
-    double StrokeWidth);
+    double StrokeWidth,
+    bool IsSelected = false);
