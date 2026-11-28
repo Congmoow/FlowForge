@@ -67,12 +67,19 @@ dotnet test FlowForge.sln --configuration Release
 
 Release 实窗测量使用固定窗口 1200 × 760、seed `20260803`、每档 5 秒预热、随后 30 秒自动平移和每秒一个实际 Render 样本。下表是最终 commit `7764672`（`stage/6-polish-and-release` 采样提交，对应 `main` 侧内容一致的 rebase 等价提交 `86b9068`）的真实窗口证据，原始 JSON 与环境信息见[性能报告](docs/perf/fps-vs-node-count.html)：
 
-| 节点数 | 平均 FPS | 峰值 WorkingSet64 |
-|--------|---------:|------------------:|
-| 100 | 57.968 | 283,795,456 bytes |
-| 250 | 59.904 | 294,084,608 bytes |
-| 500 | 56.667 | 291,090,432 bytes |
-| 1000 | 59.931 | 299,520,000 bytes |
+| 节点数 | 平均 FPS | 中位数 / P95 / 1% low | 峰值 WorkingSet64 |
+|--------|---------:|----------------------:|------------------:|
+| 100 | 57.968 | 58.679 / 60.929 / 53.241 | 283,795,456 bytes |
+| 250 | 59.904 | 60.211 / 66.623 / 54.597 | 294,084,608 bytes |
+| 500 | 56.667 | 56.954 / 59.927 / 50.543 | 291,090,432 bytes |
+| 1000 | 59.931 | 59.946 / 63.886 / 54.516 | 299,520,000 bytes |
+
+Windows Release 冷启动与 100 节点 `.ffw` 完整磁盘加载实测（commit `139cbec`）：
+
+| 预算项 | 目标 | 实测结果 | 原始 JSON |
+| --- | ---: | --- | --- |
+| 冷启动到窗口可交互 | < 1500 ms | 初始化 `865.87 ms` / 窗口 `Opened` `1029.78 ms` | [`docs/perf/startup-139cbec.json`](docs/perf/startup-139cbec.json) |
+| 100 节点 `.ffw` 完整加载 | < 200 ms | 冷加载 `26.59 ms` / 10 次中位数 `3.07 ms` | [`docs/perf/load-100-139cbec.json`](docs/perf/load-100-139cbec.json) |
 
 性能场景入口（按 [ADR-0006](docs/decisions/0006-performance-budget.md) 规则，性能 JSON 必须记录完整的提交号与 CPU/GPU/SDK 环境元数据；若缺少 `FLOWFORGE_PERF_CPU`、`FLOWFORGE_PERF_GPU`、`DOTNET_SDK_VERSION` 或 `--commit`，产物中的对应字段会回落为 `unknown` 并只能标记为未验证）：
 
@@ -86,9 +93,12 @@ $env:FLOWFORGE_PERF_GPU = ((Get-CimInstance Win32_VideoController | ForEach-Obje
 $env:DOTNET_SDK_VERSION = (dotnet --version).Trim()
 $commit = (git rev-parse --short HEAD).Trim()
 dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release -- --perf --nodes 1000 --commit $commit --output "artifacts/perf/fps-1000-$commit.json"
+# 冷启动与 100 节点工作流加载探针
+dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release --no-build -- --startup-probe --commit $commit --output "artifacts/perf/startup-$commit.json"
+dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Release --no-build -- --load-probe --nodes 100 --iterations 10 --commit $commit --output "artifacts/perf/load-100-$commit.json"
 ```
 
-上表记录的是最终 Stage 6 性能复测；四档原始 JSON 和 1000 节点截图均带有被测 commit hash。启动时间、工作流加载时间、LLM 首次响应延迟和跨平台 GUI 启动不在本 README 中冒充已验证指标。
+三代 1000 节点采样 13% FPS 差异原因（`4b6dc45` 有界平移修复）及背景/场景绘制计数边界见 [ADR-0006](docs/decisions/0006-performance-budget.md)。LLM 节点本地首次响应延迟与 macOS/Linux 真实 GUI 窗口启动不在本 README 中冒充已验证指标。
 
 ## 关键技术决策
 
