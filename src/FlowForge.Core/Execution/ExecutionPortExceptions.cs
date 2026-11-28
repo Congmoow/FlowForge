@@ -48,3 +48,65 @@ public sealed class PortValueTypeMismatchException : ExecutionPortException
     {
     }
 }
+
+/// <summary>
+/// 表示上游节点已正常结束，但从未向已连接的输入端口写入任何数据。
+/// </summary>
+public sealed class UpstreamCompletedWithoutOutputException : ExecutionPortException
+{
+    /// <summary>
+    /// 使用下游与上游端口标识初始化异常。
+    /// </summary>
+    /// <param name="nodeId">下游节点标识。</param>
+    /// <param name="portId">下游输入端口标识。</param>
+    /// <param name="sourceNodeId">上游节点标识。</param>
+    /// <param name="sourcePortId">上游输出端口标识。</param>
+    public UpstreamCompletedWithoutOutputException(
+        Guid nodeId,
+        string portId,
+        Guid sourceNodeId,
+        string sourcePortId)
+        : base($"上游节点 {sourceNodeId}/{sourcePortId} 已结束，但未向输入端口 {nodeId}/{portId} 写入任何数据。")
+    {
+        NodeId = nodeId;
+        PortId = portId;
+        SourceNodeId = sourceNodeId;
+        SourcePortId = sourcePortId;
+    }
+
+    /// <summary>下游节点标识。</summary>
+    public Guid NodeId { get; }
+
+    /// <summary>下游输入端口标识。</summary>
+    public string PortId { get; }
+
+    /// <summary>上游节点标识。</summary>
+    public Guid SourceNodeId { get; }
+
+    /// <summary>上游输出端口标识。</summary>
+    public string SourcePortId { get; }
+}
+
+/// <summary>
+/// 表示单个工作流节点超过配置的执行超时预算。
+/// </summary>
+public sealed class NodeTimeoutException : TimeoutException
+{
+    /// <summary>
+    /// 使用超时节点标识和预算时长初始化异常。
+    /// </summary>
+    /// <param name="nodeId">超时的节点标识。</param>
+    /// <param name="timeout">配置的超时预算。</param>
+    public NodeTimeoutException(Guid nodeId, TimeSpan timeout)
+        : base($"节点 {nodeId} 执行超时（上限 {timeout.TotalMilliseconds:F0} ms）。")
+    {
+        NodeId = nodeId;
+        Timeout = timeout;
+    }
+
+    /// <summary>超时的节点标识。</summary>
+    public Guid NodeId { get; }
+
+    /// <summary>配置的超时预算。</summary>
+    public TimeSpan Timeout { get; }
+}

@@ -227,6 +227,94 @@ public sealed class WorkflowSchedulerTests
         exception.InnerException.Should().BeOneOf(firstError, secondError);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_NodeExceedsNodeTimeout_FailsWithNodeTimeoutExceptionAndCancelsSiblingAsync()
+    {
+        var siblingCancelled = CreateCompletionSource();
+        var slow = new ScriptedNode(execute: async (_, ct) => await Task.Delay(Timeout.InfiniteTimeSpan, ct));
+        var sibling = new ScriptedNode(execute: async (_, ct) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                siblingCancelled.TrySetResult();
+                throw;
+            }
+        });
+        var scheduler = new WorkflowScheduler(new ExecutionOptions { NodeTimeout = TimeSpan.FromMilliseconds(80) });
+        var progress = new RecordingProgress();
+
+        var action = async () => await scheduler.ExecuteAsync(CreateWorkflow(slow, sibling), progress, CancellationToken.None);
+
+        var exception = (await action.Should().ThrowAsync<WorkflowExecutionException>()).Which;
+        var timeoutError = exception.InnerException.Should().BeOfType<NodeTimeoutException>().Subject;
+        timeoutError.NodeId.Should().Be(exception.NodeId);
+        timeoutError.Timeout.Should().Be(TimeSpan.FromMilliseconds(80));
+        await siblingCancelled.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        progress.Events.Should().Contain(e => e.NodeId == exception.NodeId && e.Status == NodeExecutionStatus.Failed);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpstreamCompletesWithoutOutput_FailsDownstreamWithDomainExceptionAsync()
+    {
+        var sourceOutput = new TestPort<string>("output", "输出");
+        var targetInput = new TestPort<string>("input", "输入");
+        var silentSource = new ScriptedNode(outputs: [sourceOutput]);
+        var consumer = new ScriptedNode(
+            inputs: [targetInput],
+            execute: async (ctx, ct) => _ = await ctx.ReadAsync(targetInput, ct));
+        var workflow = CreateWorkflow(silentSource, consumer);
+        workflow.AddEdge(CreateEdge(silentSource, sourceOutput, consumer, targetInput));
+
+        var action = async () => await new WorkflowScheduler().ExecuteAsync(workflow, progress: null, CancellationToken.None);
+
+        var exception = (await action.Should().ThrowAsync<WorkflowExecutionException>()).Which;
+        exception.NodeId.Should().Be(consumer.Id);
+        var portError = exception.InnerException.Should().BeOfType<UpstreamCompletedWithoutOutputException>().Subject;
+        portError.SourceNodeId.Should().Be(silentSource.Id);
+        portError.PortId.Should().Be(targetInput.Id);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UnresponsiveNodeWithGracePeriod_CancelsWithinGraceBudgetAsync()
+    {
+        var started = CreateCompletionSource();
+        var releaseBackgroundNode = CreateCompletionSource();
+        var unresponsive = new ScriptedNode(execute: async (_, _) =>
+        {
+            started.TrySetResult();
+            await releaseBackgroundNode.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        });
+        using var cancellation = new CancellationTokenSource();
+        var scheduler = new WorkflowScheduler(new ExecutionOptions
+        {
+            CancellationGracePeriod = TimeSpan.FromMilliseconds(60),
+        });
+        var execution = scheduler.ExecuteAsync(CreateWorkflow(unresponsive), progress: null, cancellation.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(1));
+
+        var stopwatch = Stopwatch.StartNew();
+        cancellation.Cancel();
+        OperationCanceledException? caught = null;
+        try
+        {
+            await execution;
+        }
+        catch (OperationCanceledException exception)
+        {
+            caught = exception;
+        }
+
+        stopwatch.Stop();
+        releaseBackgroundNode.TrySetResult();
+
+        caught.Should().NotBeNull();
+        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(400));
+    }
+
     private sealed class ThrowingProgress : IProgress<NodeExecutionEvent>
     {
         private int _callCount;

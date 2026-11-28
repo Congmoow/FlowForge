@@ -339,6 +339,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         catch (WorkflowExecutionException error)
         {
             ApplyNodeEvent(new NodeExecutionEvent(error.NodeId, NodeExecutionStatus.Failed, error.InnerException));
+            ResetRunningNodes();
             StatusMessage = $"运行失败：{error.InnerException?.Message ?? error.Message}";
             Trace.TraceError("工作流运行失败：{0}", error);
         }

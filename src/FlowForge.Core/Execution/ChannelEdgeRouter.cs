@@ -124,7 +124,20 @@ public sealed class ChannelEdgeRouter
                 throw new UnconnectedInputPortException(node.Id, port.Id);
             }
 
-            var value = await router._channels[edge.Id].Reader.ReadAsync(ct).ConfigureAwait(false);
+            object? value;
+            try
+            {
+                value = await router._channels[edge.Id].Reader.ReadAsync(ct).ConfigureAwait(false);
+            }
+            catch (ChannelClosedException)
+            {
+                throw new UpstreamCompletedWithoutOutputException(
+                    node.Id,
+                    port.Id,
+                    edge.SourceNodeId,
+                    edge.SourcePortId);
+            }
+
             return ConvertValue(value, port);
         }
 
