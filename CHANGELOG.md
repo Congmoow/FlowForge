@@ -8,6 +8,7 @@
 
 ### Added
 
+- 重构桌面工作台视觉体系：新增基于 Avalonia `ThemeDictionaries` 的浅色（默认）/ 深色双主题语义 Token 与顶栏一键切换、统一五类节点配色与矢量图标、节点库实时搜索与分类胶囊筛选、全幅双层点阵画布、分类着色节点卡片与双层端口插座、带柔和光晕与流向箭头的贝塞尔连线、悬浮缩放控制栏，以及带节点摘要与端口类型标签的属性检查器。
 - 支持画布节点与连线的选中高亮、`Delete`/`Backspace` 快捷键删除、编辑菜单「删除所选」和画布右键上下文菜单，并将节点添加、连线添加与多选删除完整接入 `CommandHistory` 撤销/重做栈。
 - 新增 `--startup-probe` 冷启动耗时探针与 `--load-probe` 100 节点 `.ffw` 完整磁盘加载探针，并在 `docs/perf/` 归档 commit `139cbec` 的 Windows Release 实测 JSON 证据。
 - 新增 `NodeCanvas.SceneOperationRenderCount` 与 `PerfSample.RenderedSceneOperations` 追踪节点/连线 `ICustomDrawOperation.Render` 实际执行次数，并在 `PerfRunResult` 中增加中位数、P95、1% low、最小/最大值与标准差统计。
@@ -18,6 +19,7 @@
 
 ### Fixed
 
+- 修复 `ToolboxListBox` 缺失 `StyleKeyOverride => typeof(ListBox)` 导致真实桌面窗口节点库列表不渲染模板卡片的问题，并将草稿连线与不兼容禁止徽章提升至画布顶层覆盖层避免被节点遮挡。
 - 修复属性面板撤销命令绑定可变 `SelectedNode` 导致的写错节点配置与空引用异常，并在异步保存密钥/选择文件前捕获目标节点。
 - 修复新建/打开工作流后 `NodeCanvas` 未对账 `Reset` 前节点订阅及未清空命令历史导致的幽灵节点渲染问题。
 - 修复 `WorkflowSerializer.LoadAsync` 未接入 `WorkflowMigrator` 及静默接受缺失/非法 `schemaVersion` 的问题，现显式将缺失版本按 v0 迁移并拒绝非整数或不支持的版本。

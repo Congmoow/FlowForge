@@ -3,37 +3,40 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/flowforge-screenshot.png" alt="FlowForge 性能画布截图" width="1200">
+  <img src="docs/assets/flowforge-studio-light.png" alt="FlowForge Studio 浅色工作台" width="1200">
 </p>
 
 # FlowForge
 
-FlowForge 是一款面向本地执行的节点式可视化 AI 工作流编辑器：在 Avalonia 画布上拖拽节点、连接数据端口，再沿 DAG 流式运行工作流。
+FlowForge 是一款面向本地执行的节点式可视化 AI 工作流编辑器：在 Avalonia 自绘点阵画布上拖拽节点、连接强类型数据端口，再沿 DAG 流式运行工作流。
 
-- 用统一的 `NodeRegistry` 连接 Toolbox、画布、序列化、运行时和插件节点。
-- 用强类型端口、每边独立 `Channel` 和协作式取消实现可观察的流式执行。
-- 用 world/view 视口、节点与连线剔除、retained draw operation 支撑 1000 节点性能场景。
+- **现代双主题工作台**：内置 `ThemeDictionaries` 语义 Token 体系，默认清爽浅色工作台并支持顶栏一键切换深色模式；节点库、画布卡片与属性检查器共享五类节点配色与矢量图标。
+- **可控流式执行引擎**：通过统一的 `NodeRegistry`、强类型端口、有界容量 `Channel` 背压、协作式取消与超时保护实现可观察的本地流式执行。
+- **高性能自绘画布**：采用 world/view 视口变换、节点与连线视口剔除、缓存点阵网格及 retained draw operation 支撑 1000 节点压力场景。
 
-## 30 秒了解项目
+## 界面一览（浅色 / 深色双主题）
 
-GIF 演示展示真实 Avalonia 窗口中的压力画布和视口移动；静态截图保留了性能 HUD 和三栏编辑器结构。也可下载[30 秒 MP4 视频演示](docs/assets/flowforge-demo.mp4)。完整架构见[架构总览](docs/architecture.md)，节点扩展规则见[节点协议](docs/node-protocol.md)。
+| 浅色工作台（默认） | 深色工作室（顶栏一键切换） |
+| --- | --- |
+| <img src="docs/assets/flowforge-studio-light.png" alt="FlowForge 浅色主题" width="580"> | <img src="docs/assets/flowforge-studio-dark.png" alt="FlowForge 深色主题" width="580"> |
+
+GIF 演示展示真实 Avalonia 窗口中的压力画布与视口移动，也可下载[30 秒 MP4 视频演示](docs/assets/flowforge-demo.mp4)；1000 节点性能 HUD 快照见[`docs/assets/flowforge-screenshot.png`](docs/assets/flowforge-screenshot.png)。完整架构见[架构总览](docs/architecture.md)，节点扩展规则见[节点协议](docs/node-protocol.md)。
 
 ## 已实现能力
 
-- 自绘画布支持节点投放、拖动、多选、端口类型校验、贝塞尔连线、0.25x–4x 缩放和空格/中键平移。
-- Core 层提供 `Workflow` 聚合、Kahn 拓扑排序、基于 Channel 的流式调度、取消和失败传播。
-- 内置 CSV/文本数据源、JSON 解析、文本拼接、遍历、正则提取、文件写入、控制台输出、OpenAI 与 DeepSeek 节点。
-- `.ffw` schema v1 保存节点位置、稳定类型标识、配置和连线，并提供 v0→v1 迁移入口。
-- 文件菜单提供新建、打开、保存和另存为；Ctrl+Z、Ctrl+Y、Ctrl+Shift+Z 支持撤销重做。
-- API Key 只保存 `apiKeySecretId` 引用；Windows 使用 DPAPI，macOS/Linux 使用系统密钥服务适配器。
-- 属性面板依据 `[ConfigField]` 元数据生成编辑器；Password 字段不把明文写入工作流文件。
-- 插件必须显式实现 `INodePlugin`，由可卸载 `AssemblyLoadContext` 隔离依赖；坏插件只形成诊断，不阻断应用启动。
+- **双主题桌面工作台**：顶部集成品牌标识、文件/编辑菜单、撤销/重做/删除快捷栏、当前文档与实时运行状态胶囊、`浅色 / 深色` 一键切换及运行控制；未选中节点与空画布均提供引导态卡片。
+- **节点库检索与分类**：支持按名称/类型实时搜索及分类胶囊筛选（`全部 / 数据源 / 转换 / LLM / 输出 / 扩展`），每张模板卡片展示分类矢量图标、稳定 `TypeId` 与端口数量摘要。
+- **全幅点阵自绘画布**：支持节点投放、拖动、多选、连线选中高亮、端口悬停反馈与类型兼容校验、带柔和光晕与流向箭头的贝塞尔连线、0.25x–4x 缩放、悬浮缩放/复位工具栏、空格/中键平移、`Delete`/`Backspace` 与右键上下文菜单可撤销删除。
+- **流式 DAG 执行引擎**：Core 层提供 `Workflow` 聚合、Kahn 拓扑排序、每边独立有界 `Channel` 背压调度、可选单节点超时、空输入端口检测、协作式取消与失败传播。
+- **内置节点与插件隔离**：内置 CSV（支持流式读取）/文本数据源、JSON 解析、文本拼接、遍历、正则提取、文件写入、控制台输出、OpenAI 与 DeepSeek 节点；插件显式实现 `INodePlugin`，由可卸载 `AssemblyLoadContext` 隔离依赖，坏插件仅产出诊断而不阻断启动。
+- **持久化与撤销重做**：`.ffw` schema v1 保存节点位置、稳定类型标识、配置与连线，加载路径自动接入 `WorkflowMigrator` 完成 v0→v1 升级；节点/连线的增删、移动与属性修改统一纳入 `CommandHistory`（`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`）。
+- **属性检查器与密钥安全**：属性面板展示选中节点的分类摘要、执行状态徽章、输入/输出端口类型标签，并依据 `[ConfigField]` 自动生成六类编辑器；API Key 仅保存不透明 `apiKeySecretId` 引用，支持一键清除密钥与未保存会话孤儿密钥清理（Windows DPAPI / macOS Keychain / Linux Secret Service）。
 
 ## 架构
 
 ```mermaid
 flowchart LR
-    View["View\nAvalonia 控件与自绘画布"]
+    View["View\nAvalonia 双主题工作台与自绘画布"]
     ViewModel["ViewModel\nReactiveUI 状态、命令与选择"]
     Core["Core\n图模型、节点、Channel 执行与序列化"]
     Storage["本地文件与系统密钥服务"]
@@ -53,7 +56,7 @@ dotnet run --project src/FlowForge.App/FlowForge.App.csproj
 dotnet test FlowForge.sln --configuration Release
 ```
 
-运行应用不需要云端服务。若使用 LLM 节点，请先把密钥写入当前操作系统的密钥存储，并在节点配置中填写不透明的 `apiKeySecretId`；不要把 API Key 写进 `.ffw` 或提交到仓库。
+运行应用不需要云端服务。若使用 LLM 节点，请通过属性面板密码编辑器写入当前操作系统的密钥存储（或在节点配置中填写不透明的 `apiKeySecretId`）；不要把明文 API Key 写进 `.ffw` 或提交到仓库。
 
 ## 示例工作流
 
@@ -102,6 +105,8 @@ dotnet run --project src/FlowForge.App/FlowForge.App.csproj --configuration Rele
 
 ## 关键技术决策
 
+- [ADR-0001：选用 Avalonia 构建桌面端](docs/decisions/0001-use-avalonia.md)
+- [ADR-0002：选用 ReactiveUI 作为 MVVM 基础](docs/decisions/0002-reactiveui-over-toolkit-mvvm.md)
 - [ADR-0003：Channel 执行契约](docs/decisions/0003-core-execution-contracts.md)
 - [ADR-0004：视口导航、虚拟化与增量绘制](docs/decisions/0004-viewport-virtualization.md)
 - [ADR-0005：插件加载隔离与节点注册](docs/decisions/0005-plugin-loading-isolation.md)
