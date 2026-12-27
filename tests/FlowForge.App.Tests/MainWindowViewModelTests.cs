@@ -25,7 +25,7 @@ public sealed class MainWindowViewModelTests
         viewModel.PropertyPanelTitle.Should().Be("属性面板");
         FindNode(viewModel, CsvNodeId).Outputs.Should().ContainSingle();
         FindNode(viewModel, CsvNodeId).Outputs[0].DataType.Should()
-            .Be(typeof(IEnumerable<Dictionary<string, string>>));
+            .Be<IEnumerable<Dictionary<string, string>>>();
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class MainWindowViewModelTests
         var viewModel = new MainWindowViewModel(runner);
         var runTask = viewModel.RunCommand.Execute().ToTask();
         await started.Task;
-        await WaitUntilAsync(() => viewModel.IsRunning);
+        await WaitUntilAsync(() => viewModel.IsRunning && ((ICommand)viewModel.StopCommand).CanExecute(null));
 
         ((ICommand)viewModel.RunCommand).CanExecute(null).Should().BeFalse();
         ((ICommand)viewModel.StopCommand).CanExecute(null).Should().BeTrue();
@@ -80,6 +80,10 @@ public sealed class MainWindowViewModelTests
         release.TrySetResult();
         await runTask;
 
+        // ReactiveUI 会在执行结果之后发布命令状态，等到两个按钮都收到通知再断言。
+        await WaitUntilAsync(() => ((ICommand)viewModel.RunCommand).CanExecute(null)
+            && !((ICommand)viewModel.StopCommand).CanExecute(null));
+        viewModel.IsRunning.Should().BeFalse();
         ((ICommand)viewModel.RunCommand).CanExecute(null).Should().BeTrue();
         ((ICommand)viewModel.StopCommand).CanExecute(null).Should().BeFalse();
     }
@@ -167,7 +171,7 @@ public sealed class MainWindowViewModelTests
                 "sample.ffw",
                 new WorkflowDocument(
                     new WorkflowMetadata("示例", DateTimeOffset.UnixEpoch, "0.1.0"),
-                    [new WorkflowNodeDocument(nodeId, "core.datasource.text", new WorkflowNodePosition(12, 34), JsonDocument.Parse("{}").RootElement.Clone())],
+                    [new WorkflowNodeDocument(nodeId, "core.datasource.text", new WorkflowNodePosition(12, 34), JsonElement.Parse("{}"))],
                     [])),
         };
         var viewModel = new MainWindowViewModel(new FakeStage3WorkflowRunner(), files);

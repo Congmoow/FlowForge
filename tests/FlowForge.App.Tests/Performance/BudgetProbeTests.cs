@@ -63,7 +63,7 @@ public sealed class BudgetProbeTests
                 Iterations = 5,
                 Commit = "test-commit",
                 OutputPath = outputPath,
-            });
+            }, TestContext.Current.CancellationToken);
 
             result.NodeCount.Should().Be(100);
             result.EdgeCount.Should().Be(99);
@@ -72,7 +72,7 @@ public sealed class BudgetProbeTests
             result.Passed.Should().BeTrue();
             File.Exists(outputPath).Should().BeTrue();
 
-            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
+            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath, TestContext.Current.CancellationToken));
             json.RootElement.GetProperty("nodeCount").GetInt32().Should().Be(100);
             json.RootElement.GetProperty("edgeCount").GetInt32().Should().Be(99);
             json.RootElement.GetProperty("passed").GetBoolean().Should().BeTrue();

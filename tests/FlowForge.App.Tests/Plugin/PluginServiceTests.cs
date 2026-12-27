@@ -19,7 +19,7 @@ public sealed class PluginServiceTests
             NodeRegistry.CreateDefault(),
             Path.Combine(directory.Path, "plugins"));
 
-        var report = await service.LoadAsync();
+        var report = await service.LoadAsync(TestContext.Current.CancellationToken);
 
         report.LoadedPluginCount.Should().Be(0);
         report.RegisteredDefinitionCount.Should().Be(0);
@@ -43,13 +43,7 @@ public sealed class PluginServiceTests
     {
         using var directory = new TemporaryDirectory();
         File.Copy(
-            GetRepositoryRootPath(
-                "src",
-                "FlowForge.Plugins.Sample",
-                "bin",
-                "Release",
-                "net8.0",
-            "FlowForge.Plugins.Sample.dll"),
+            System.IO.Path.Combine(AppContext.BaseDirectory, "plugin-fixtures", "FlowForge.Plugins.Sample.dll"),
             Path.Combine(directory.Path, "FlowForge.Plugins.Sample.dll"));
         var registry = new NodeRegistry();
         await RunConcurrentLoadsAsync(directory.Path, registry);
@@ -172,20 +166,5 @@ public sealed class PluginServiceTests
             GC.Collect();
             Thread.Sleep(100);
         }
-    }
-
-    private static string GetRepositoryRootPath(params string[] segments)
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FlowForge.sln")))
-        {
-            directory = directory.Parent;
-        }
-
-        directory.Should().NotBeNull("测试必须从 FlowForge 仓库运行");
-        var pathSegments = new string[segments.Length + 1];
-        pathSegments[0] = directory!.FullName;
-        Array.Copy(segments, 0, pathSegments, 1, segments.Length);
-        return Path.Combine(pathSegments);
     }
 }

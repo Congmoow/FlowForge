@@ -21,7 +21,7 @@ public sealed class ConsoleSinkNodeTests
         node.Outputs.Should().BeEmpty();
         node.Inputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.ValueInput.Id.Should().Be("value");
-        node.ValueInput.DataType.Should().Be(typeof(object));
+        node.ValueInput.DataType.Should().Be<object>();
         node.Config.Should().BeSameAs(config);
         (config with { }).Should().Be(config);
     }

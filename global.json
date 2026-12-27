@@ -1,6 +1,7 @@
 {
   "sdk": {
-    "version": "8.0.300",
+    "version": "11.0.101",
+    "paths": ["$host$", "artifacts/toolchain/dotnet11"],
     "rollForward": "latestFeature",
     "allowPrerelease": false
   }

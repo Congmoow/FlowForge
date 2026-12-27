@@ -17,7 +17,7 @@ public sealed class CsvSummarizeWorkflowTests
     {
         var samplePath = Path.Combine(AppContext.BaseDirectory, "samples", "csv-summarize-with-llm.ffw");
 
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(samplePath));
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(samplePath, TestContext.Current.CancellationToken));
         var openAiNode = document.RootElement.GetProperty("nodes")
             .EnumerateArray()
             .Single(node => node.GetProperty("typeId").GetString() == "core.llm.openai");
@@ -31,7 +31,7 @@ public sealed class CsvSummarizeWorkflowTests
     {
         var sampleDirectory = Path.Combine(AppContext.BaseDirectory, "samples");
         var samplePath = Path.Combine(sampleDirectory, "csv-summarize-with-llm.ffw");
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(samplePath));
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(samplePath, TestContext.Current.CancellationToken));
         var nodes = document.RootElement.GetProperty("nodes").EnumerateArray().ToArray();
         var textElement = nodes.Single(node => node.GetProperty("typeId").GetString() == "core.datasource.text");
         var llmElement = nodes.Single(node => node.GetProperty("typeId").GetString() == "core.llm.openai");

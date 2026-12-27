@@ -43,7 +43,7 @@ public sealed class WorkflowSchedulerTests
         workflow.AddEdge(CreateEdge(source, output, target, input));
 
         var execution = new WorkflowScheduler().ExecuteAsync(workflow, progress: null, CancellationToken.None);
-        var received = await targetReceived.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        var received = await targetReceived.Task.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         received.Should().Be(42);
         execution.IsCompleted.Should().BeFalse();
@@ -103,7 +103,7 @@ public sealed class WorkflowSchedulerTests
         var exception = (await action.Should().ThrowAsync<WorkflowExecutionException>()).Which;
         exception.NodeId.Should().Be(failing.Id);
         exception.InnerException.Should().BeSameAs(expected);
-        await siblingCancelled.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        await siblingCancelled.Task.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class WorkflowSchedulerTests
         var workflow = CreateWorkflow(node);
         using var cancellation = new CancellationTokenSource();
         var execution = new WorkflowScheduler().ExecuteAsync(workflow, progress: null, cancellation.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         var stopwatch = Stopwatch.StartNew();
         cancellation.Cancel();
@@ -253,7 +253,7 @@ public sealed class WorkflowSchedulerTests
         var timeoutError = exception.InnerException.Should().BeOfType<NodeTimeoutException>().Subject;
         timeoutError.NodeId.Should().Be(exception.NodeId);
         timeoutError.Timeout.Should().Be(TimeSpan.FromMilliseconds(80));
-        await siblingCancelled.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        await siblingCancelled.Task.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         progress.Events.Should().Contain(e => e.NodeId == exception.NodeId && e.Status == NodeExecutionStatus.Failed);
     }
 
@@ -294,7 +294,7 @@ public sealed class WorkflowSchedulerTests
             CancellationGracePeriod = TimeSpan.FromMilliseconds(60),
         });
         var execution = scheduler.ExecuteAsync(CreateWorkflow(unresponsive), progress: null, cancellation.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         var stopwatch = Stopwatch.StartNew();
         cancellation.Cancel();
@@ -353,7 +353,7 @@ public sealed class WorkflowSchedulerTests
     {
         private readonly ConcurrentQueue<NodeExecutionEvent> _events = new();
 
-        public IReadOnlyList<NodeExecutionEvent> Events => _events.ToArray();
+        public NodeExecutionEvent[] Events => _events.ToArray();
 
         public void Report(NodeExecutionEvent value)
         {

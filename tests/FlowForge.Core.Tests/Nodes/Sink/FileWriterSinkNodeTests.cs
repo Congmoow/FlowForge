@@ -21,7 +21,7 @@ public sealed class FileWriterSinkNodeTests
         node.Inputs.Should().ContainSingle().Which.Should().BeSameAs(node.ContentInput);
         node.Outputs.Should().BeEmpty();
         node.ContentInput.Id.Should().Be("content");
-        node.ContentInput.DataType.Should().Be(typeof(string));
+        node.ContentInput.DataType.Should().Be<string>();
         node.Config.Should().BeSameAs(config);
         (config with { Append = false }).Append.Should().BeFalse();
     }
@@ -39,8 +39,8 @@ public sealed class FileWriterSinkNodeTests
 
             await node.ExecuteAsync(context, CancellationToken.None);
 
-            var bytes = await File.ReadAllBytesAsync(path);
-            (bytes.Length >= 3 && bytes[..3].SequenceEqual(new byte[] { 0xEF, 0xBB, 0xBF })).Should().BeFalse();
+            var bytes = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+            (bytes.Length >= 3 && bytes.AsSpan(0, 3).SequenceEqual(Encoding.UTF8.Preamble)).Should().BeFalse();
             Encoding.UTF8.GetString(bytes).Should().Be("第一\n第二");
         }
         finally
@@ -67,7 +67,7 @@ public sealed class FileWriterSinkNodeTests
 
             try
             {
-                await context.FirstValueConsumed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                await context.FirstValueConsumed.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
                 var openAttempt = () =>
                 {
@@ -81,7 +81,7 @@ public sealed class FileWriterSinkNodeTests
                 await execution;
             }
 
-            (await File.ReadAllTextAsync(path, new UTF8Encoding(false))).Should().Be("第一第二");
+            (await File.ReadAllTextAsync(path, new UTF8Encoding(false), TestContext.Current.CancellationToken)).Should().Be("第一第二");
         }
         finally
         {
@@ -96,14 +96,14 @@ public sealed class FileWriterSinkNodeTests
         try
         {
             var path = Path.Combine(directory.FullName, "output.txt");
-            await File.WriteAllTextAsync(path, "已有", new UTF8Encoding(false));
+            await File.WriteAllTextAsync(path, "已有", new UTF8Encoding(false), TestContext.Current.CancellationToken);
             var node = new FileWriterSinkNode(new FileWriterSinkNodeConfig(path, Append: true));
             var context = new TestExecutionContext();
             context.SetInputStream(node.ContentInput, "追加", "内容");
 
             await node.ExecuteAsync(context, CancellationToken.None);
 
-            (await File.ReadAllTextAsync(path, new UTF8Encoding(false))).Should().Be("已有追加内容");
+            (await File.ReadAllTextAsync(path, new UTF8Encoding(false), TestContext.Current.CancellationToken)).Should().Be("已有追加内容");
         }
         finally
         {

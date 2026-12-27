@@ -20,7 +20,7 @@ public sealed class CsvDataSourceNodeTests
         node.Outputs.Should().ContainSingle().Which.Should().BeSameAs(node.RowsOutput);
         node.Outputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.RowsOutput.Id.Should().Be("rows");
-        node.RowsOutput.DataType.Should().Be(typeof(IEnumerable<Dictionary<string, string>>));
+        node.RowsOutput.DataType.Should().Be<IEnumerable<Dictionary<string, string>>>();
         node.Config.Should().BeSameAs(config);
         config.HasHeader.Should().BeTrue();
         config.Delimiter.Should().Be(',');

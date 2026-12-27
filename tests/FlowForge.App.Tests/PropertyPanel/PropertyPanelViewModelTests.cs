@@ -138,7 +138,7 @@ public sealed class PropertyPanelViewModelTests
         panel.SetSelectedNode(viewModelA);
         var passwordField = panel.Fields.Single(field => field.IsPassword);
 
-        var commit = passwordField.CommitAsync("sk-test");
+        var commit = passwordField.CommitAsync("sk-test", TestContext.Current.CancellationToken);
         panel.SetSelectedNode(viewModelB);
         secretStore.Release();
 

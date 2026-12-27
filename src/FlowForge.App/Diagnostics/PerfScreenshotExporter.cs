@@ -31,6 +31,6 @@ public static class PerfScreenshotExporter
             Math.Max(1, (int)Math.Ceiling(window.Bounds.Height)));
         using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
         bitmap.Render(window);
-        bitmap.Save(fullPath);
+        bitmap.Save(fullPath, PngBitmapEncoderOptions.Default);
     }
 }

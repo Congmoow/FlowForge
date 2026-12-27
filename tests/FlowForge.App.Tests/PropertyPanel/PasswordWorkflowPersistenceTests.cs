@@ -29,7 +29,7 @@ public sealed class PasswordWorkflowPersistenceTests
 
             await viewModel.PropertyPanel.EditPropertyAsync(
                 nameof(OpenAiLlmNodeConfig.ApiKeySecretId),
-                "plain-api-key");
+                "plain-api-key", TestContext.Current.CancellationToken);
             var reference = node.Config.Should().BeOfType<OpenAiLlmNodeConfig>().Subject.ApiKeySecretId;
             reference.Should().StartWith("secret:");
 
@@ -57,7 +57,7 @@ public sealed class PasswordWorkflowPersistenceTests
         try
         {
             var path = Path.Combine(directory.FullName, "workflow.ffw");
-            await File.WriteAllTextAsync(path, "{\"schemaVersion\":1,\"nodes\":[],\"edges\":[]}");
+            await File.WriteAllTextAsync(path, "{\"schemaVersion\":1,\"nodes\":[],\"edges\":[]}", TestContext.Current.CancellationToken);
             var files = new LocalWorkflowFileService(path) { FailSaves = true };
             var secrets = new InMemorySecretStore();
             var registry = NodeRegistry.CreateDefault(secretStore: secrets);
@@ -67,14 +67,14 @@ public sealed class PasswordWorkflowPersistenceTests
 
             await viewModel.PropertyPanel.EditPropertyAsync(
                 nameof(OpenAiLlmNodeConfig.ApiKeySecretId),
-                "plain-api-key");
+                "plain-api-key", TestContext.Current.CancellationToken);
 
             var action = () => viewModel.SaveCommand.Execute().ToTask();
 
             await action.Should().ThrowAsync<IOException>();
-            var persisted = await File.ReadAllTextAsync(path);
+            var persisted = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
             persisted.Should().NotContain("plain-api-key");
-            JsonDocument.Parse(persisted).RootElement.GetProperty("schemaVersion").GetInt32().Should().Be(1);
+            JsonElement.Parse(persisted).GetProperty("schemaVersion").GetInt32().Should().Be(1);
         }
         finally
         {
@@ -97,7 +97,7 @@ public sealed class PasswordWorkflowPersistenceTests
 
             var edited = await viewModel.PropertyPanel.EditPropertyAsync(
                 nameof(OpenAiLlmNodeConfig.ApiKeySecretId),
-                "plain-api-key");
+                "plain-api-key", TestContext.Current.CancellationToken);
 
             edited.Should().BeFalse();
             await viewModel.SaveCommand.Execute().ToTask();

@@ -26,20 +26,20 @@ jobs:
           - label: Windows
             os: windows-latest
           - label: macOS
-            os: macos-14
+            os: macos-latest
           - label: Linux
             os: ubuntu-latest
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.release_tag || github.ref }}
 
-      - name: 安装 .NET 8
-        uses: actions/setup-dotnet@v4
+      - name: 安装 .NET 11
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 11.0.x
 
       - name: 还原依赖
         run: dotnet restore FlowForge.sln
@@ -63,7 +63,7 @@ jobs:
             os: windows-latest
             rid: win-x64
           - label: macOS
-            os: macos-14
+            os: macos-latest
             rid: osx-arm64
           - label: Linux
             os: ubuntu-latest
@@ -71,21 +71,21 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.release_tag || github.ref }}
 
-      - name: 安装 .NET 8
-        uses: actions/setup-dotnet@v4
+      - name: 安装 .NET 11
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 11.0.x
 
       - name: 生成 self-contained 产物
         shell: pwsh
         run: .\eng\publish-release.ps1 -Version "${{ inputs.release_tag || github.ref_name }}" -RuntimeIdentifier "${{ matrix.rid }}"
 
       - name: 上传平台产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: FlowForge-${{ matrix.rid }}
           path: artifacts/release/FlowForge-*-${{ matrix.rid }}.*
@@ -100,7 +100,7 @@ jobs:
 
     steps:
       - name: 下载全部平台产物
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts/release
           merge-multiple: true

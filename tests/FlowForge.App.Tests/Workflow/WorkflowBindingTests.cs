@@ -86,7 +86,7 @@ public sealed class WorkflowBindingTests
                         Guid.NewGuid(),
                         "plugin.missing",
                         new WorkflowNodePosition(0, 0),
-                        JsonDocument.Parse("{}").RootElement.Clone())],
+                        JsonElement.Parse("{}"))],
                     [])),
         };
         var viewModel = new MainWindowViewModel(
@@ -121,12 +121,12 @@ public sealed class WorkflowBindingTests
                             textId,
                             "core.datasource.text",
                             new WorkflowNodePosition(10, 20),
-                            JsonDocument.Parse("{\"filePath\":\"input.txt\"}").RootElement.Clone()),
+                            JsonElement.Parse("{\"filePath\":\"input.txt\"}")),
                         new WorkflowNodeDocument(
                             consoleId,
                             "core.sink.console",
                             new WorkflowNodePosition(300, 20),
-                            JsonDocument.Parse("{}").RootElement.Clone()),
+                            JsonElement.Parse("{}")),
                     ],
                     [new WorkflowEdgeDocument(edgeId, textId, "content", consoleId, "value")])),
         };

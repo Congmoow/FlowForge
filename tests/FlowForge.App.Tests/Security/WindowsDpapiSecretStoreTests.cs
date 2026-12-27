@@ -18,13 +18,13 @@ public sealed class WindowsDpapiSecretStoreTests : IDisposable
 
         var store = new WindowsDpapiSecretStore(secretDirectory);
 
-        await store.SetSecretAsync("openai.default", "first-value");
-        await store.SetSecretAsync("openai.default", "second-value");
+        await store.SetSecretAsync("openai.default", "first-value", TestContext.Current.CancellationToken);
+        await store.SetSecretAsync("openai.default", "second-value", TestContext.Current.CancellationToken);
 
-        (await store.GetSecretAsync("openai.default")).Should().Be("second-value");
-        (await store.DeleteSecretAsync("openai.default")).Should().BeTrue();
-        (await store.GetSecretAsync("openai.default")).Should().BeNull();
-        (await store.DeleteSecretAsync("openai.default")).Should().BeFalse();
+        (await store.GetSecretAsync("openai.default", TestContext.Current.CancellationToken)).Should().Be("second-value");
+        (await store.DeleteSecretAsync("openai.default", TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await store.GetSecretAsync("openai.default", TestContext.Current.CancellationToken)).Should().BeNull();
+        (await store.DeleteSecretAsync("openai.default", TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
     [Fact]
@@ -38,11 +38,11 @@ public sealed class WindowsDpapiSecretStoreTests : IDisposable
         const string secretValue = "sk-flowforge-secret-value";
         var store = new WindowsDpapiSecretStore(secretDirectory);
 
-        await store.SetSecretAsync("openai.default", secretValue);
+        await store.SetSecretAsync("openai.default", secretValue, TestContext.Current.CancellationToken);
 
         var ciphertextFiles = Directory.GetFiles(secretDirectory, "*.bin");
         ciphertextFiles.Should().ContainSingle();
-        var bytes = await File.ReadAllBytesAsync(ciphertextFiles[0]);
+        var bytes = await File.ReadAllBytesAsync(ciphertextFiles[0], TestContext.Current.CancellationToken);
         Encoding.UTF8.GetString(bytes).Should().NotContain(secretValue);
     }
 

@@ -22,7 +22,7 @@ public sealed class ToolboxViewModelTests
         var csv = viewModel.Templates.Single(template => template.TypeId == "core.datasource.csv");
 
         csv.Outputs.Should().ContainSingle();
-        csv.Outputs[0].DataType.Should().Be(typeof(IEnumerable<Dictionary<string, string>>));
+        csv.Outputs[0].DataType.Should().Be<IEnumerable<Dictionary<string, string>>>();
     }
 
     [Fact]

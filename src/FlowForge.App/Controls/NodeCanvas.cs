@@ -1019,12 +1019,12 @@ public sealed class NodeCanvas : Panel, IDisposable
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
-        if (Canvas is not { } canvas || Toolbox is not { } toolbox)
+        if (Canvas is not { } canvas ||
+            e.DataTransfer.TryGetValue(ToolboxListBox.DragNodeTemplateFormat) is not { } template)
         {
             return;
         }
 
-        var template = e.Data.Get(ToolboxListBox.DragNodeTemplateFormat) as NodeTemplateViewModel ?? toolbox.SelectedTemplate;
         canvas.AddNodeFromTemplateCommand.Execute(new AddNodeFromTemplateRequest(
             template,
             Viewport.Transform.ViewToWorld(e.GetPosition(this))));

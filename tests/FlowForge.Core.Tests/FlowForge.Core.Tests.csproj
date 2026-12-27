@@ -1,21 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-
     <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" Version="6.0.0" />
-    <PackageReference Include="FluentAssertions" Version="8.10.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
-    <PackageReference Include="NSubstitute" Version="5.3.0" />
-    <PackageReference Include="xunit" Version="2.5.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +22,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlowForge.Core\FlowForge.Core.csproj" />
     <ProjectReference Include="..\..\benchmarks\FlowForge.Benchmarks\FlowForge.Benchmarks.csproj" />
+    <ProjectReference Include="..\..\src\FlowForge.Plugins.Sample\FlowForge.Plugins.Sample.csproj;..\FlowForge.PluginFixtures\FlowForge.PluginFixtures.csproj;..\FlowForge.PluginFixture.Dependency\FlowForge.PluginFixture.Dependency.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="PluginAssembly" />
   </ItemGroup>
 
 </Project>

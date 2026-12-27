@@ -22,9 +22,9 @@ public sealed class JsonParseNodeTests
         node.Inputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.Outputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.TextInput.Id.Should().Be("text");
-        node.TextInput.DataType.Should().Be(typeof(string));
+        node.TextInput.DataType.Should().Be<string>();
         node.JsonOutput.Id.Should().Be("json");
-        node.JsonOutput.DataType.Should().Be(typeof(JsonElement));
+        node.JsonOutput.DataType.Should().Be<JsonElement>();
         node.Config.Should().BeSameAs(config);
         (config with { }).Should().Be(config);
     }

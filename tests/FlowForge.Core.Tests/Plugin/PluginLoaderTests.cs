@@ -288,12 +288,12 @@ public sealed class PluginLoaderTests
         public string Path { get; }
 
         public static string ReflectionFailureFixturePath =>
-            GetRepositoryRootPath("tests", "FlowForge.PluginFixtures", "bin", "Release", "net8.0", "FlowForge.PluginFixtures.dll");
+            System.IO.Path.Combine(AppContext.BaseDirectory, "plugin-fixtures", "FlowForge.PluginFixtures.dll");
 
         public static string ValidFixturePath => ReflectionFailureFixturePath;
 
         public static string DependencyFixturePath =>
-            GetRepositoryRootPath("tests", "FlowForge.PluginFixture.Dependency", "bin", "Release", "net8.0", "FlowForge.PluginFixture.Dependency.dll");
+            System.IO.Path.Combine(AppContext.BaseDirectory, "plugin-fixtures", "FlowForge.PluginFixture.Dependency.dll");
 
         public static PluginDirectory Create()
         {
@@ -308,13 +308,7 @@ public sealed class PluginLoaderTests
         public void CopySampleAssembly()
         {
             CopyAssembly(
-                GetRepositoryRootPath(
-                    "src",
-                    "FlowForge.Plugins.Sample",
-                    "bin",
-                    "Release",
-                    "net8.0",
-                    "FlowForge.Plugins.Sample.dll"),
+                System.IO.Path.Combine(AppContext.BaseDirectory, "plugin-fixtures", "FlowForge.Plugins.Sample.dll"),
                 "FlowForge.Plugins.Sample.dll");
         }
 
@@ -351,21 +345,6 @@ public sealed class PluginLoaderTests
                     break;
                 }
             }
-        }
-
-        private static string GetRepositoryRootPath(params string[] segments)
-        {
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
-            while (directory is not null && !File.Exists(System.IO.Path.Combine(directory.FullName, "FlowForge.sln")))
-            {
-                directory = directory.Parent;
-            }
-
-            directory.Should().NotBeNull("测试必须从 FlowForge 仓库运行");
-            var pathSegments = new string[segments.Length + 1];
-            pathSegments[0] = directory!.FullName;
-            Array.Copy(segments, 0, pathSegments, 1, segments.Length);
-            return System.IO.Path.Combine(pathSegments);
         }
     }
 }

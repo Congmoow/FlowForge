@@ -24,9 +24,9 @@
 
 | 维度 | 选型 | 版本 |
 |------|------|------|
-| 框架 | Avalonia | 11.2.x |
-| 运行时 | .NET | 8.0 LTS |
-| MVVM | ReactiveUI | 19.x |
+| 框架 | Avalonia | 12.2.x |
+| 运行时 | .NET | 11.0 STS |
+| MVVM | ReactiveUI | 28.x |
 | 序列化 | System.Text.Json | 内置 |
 | 异步流 | System.Threading.Channels | 内置 |
 | HTTP | HttpClient + Polly | Polly 8.x |
@@ -264,7 +264,7 @@ public interface INode
 | `test` | 仅加测试 | `test(graph): add cyclic detection cases` |
 | `docs` | 文档（含 ADR、README） | `docs(adr): add ADR-0003 channel-based execution` |
 | `chore` | 构建/CI/依赖 | `chore(ci): add windows matrix to actions` |
-| `build` | 构建配置 | `build: pin Avalonia to 11.2.1` |
+| `build` | 构建配置 | `build: pin Avalonia to 12.2.2` |
 | `style` | 格式化（不改逻辑） | `style: apply editorconfig rules` |
 
 **Commit message 格式**：
@@ -471,7 +471,7 @@ Checklist: 实现 NodeViewModel、NodeView.axaml,节点可拖动
 
 ### 8.4 不变性
 
-- ViewModel 的可观察属性用 `[Reactive]`（ReactiveUI.Fody）
+- ViewModel 的可观察属性用 `[Reactive]`（ReactiveUI.SourceGenerators，见 [ADR-0009](docs/decisions/0009-desktop-toolchain.md)）
 - Core 层的领域模型尽量用 `record` 或不可变类
 - 集合返回 `IReadOnlyList<T>` / `IReadOnlyDictionary<K,V>`，不暴露 `List<T>`
 

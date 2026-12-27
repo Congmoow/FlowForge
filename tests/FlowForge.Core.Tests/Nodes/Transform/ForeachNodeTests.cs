@@ -22,9 +22,9 @@ public sealed class ForeachNodeTests
         node.Inputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.Outputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.ItemsInput.Id.Should().Be("items");
-        node.ItemsInput.DataType.Should().Be(typeof(IEnumerable));
+        node.ItemsInput.DataType.Should().Be<IEnumerable>();
         node.ItemOutput.Id.Should().Be("item");
-        node.ItemOutput.DataType.Should().Be(typeof(object));
+        node.ItemOutput.DataType.Should().Be<object>();
         node.Config.Should().BeSameAs(config);
         (config with { }).Should().Be(config);
     }

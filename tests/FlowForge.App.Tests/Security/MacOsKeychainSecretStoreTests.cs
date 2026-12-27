@@ -11,7 +11,7 @@ public sealed class MacOsKeychainSecretStoreTests
         var runner = new FakeProcessRunner(new ProcessResult(44, string.Empty, "找不到指定的项。"));
         var store = new MacOsKeychainSecretStore(runner);
 
-        var value = await store.GetSecretAsync("openai.default");
+        var value = await store.GetSecretAsync("openai.default", TestContext.Current.CancellationToken);
 
         value.Should().BeNull();
         runner.Commands.Should().ContainSingle().Which.Should().BeEquivalentTo(new ProcessCommand(
@@ -25,7 +25,7 @@ public sealed class MacOsKeychainSecretStoreTests
         var runner = new FakeProcessRunner(new ProcessResult(0, string.Empty, string.Empty));
         var store = new MacOsKeychainSecretStore(runner);
 
-        await store.SetSecretAsync("openai.default", "sk-test-key");
+        await store.SetSecretAsync("openai.default", "sk-test-key", TestContext.Current.CancellationToken);
 
         var command = runner.Commands.Should().ContainSingle().Subject;
         command.FileName.Should().Be("security");
@@ -65,7 +65,7 @@ public sealed class MacOsKeychainSecretStoreTests
         var runner = new FakeProcessRunner(new ProcessResult(0, string.Empty, string.Empty));
         var store = new MacOsKeychainSecretStore(runner);
 
-        var deleted = await store.DeleteSecretAsync("openai.default");
+        var deleted = await store.DeleteSecretAsync("openai.default", TestContext.Current.CancellationToken);
 
         deleted.Should().BeTrue();
         runner.Commands.Should().ContainSingle().Which.Arguments.Should().Equal(

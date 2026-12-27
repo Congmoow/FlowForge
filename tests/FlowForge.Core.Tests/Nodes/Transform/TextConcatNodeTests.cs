@@ -21,9 +21,9 @@ public sealed class TextConcatNodeTests
         node.Inputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.Outputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.PartsInput.Id.Should().Be("parts");
-        node.PartsInput.DataType.Should().Be(typeof(string[]));
+        node.PartsInput.DataType.Should().Be<string[]>();
         node.ResultOutput.Id.Should().Be("result");
-        node.ResultOutput.DataType.Should().Be(typeof(string));
+        node.ResultOutput.DataType.Should().Be<string>();
         node.Config.Should().BeSameAs(config);
         (config with { Separator = "," }).Separator.Should().Be(",");
     }

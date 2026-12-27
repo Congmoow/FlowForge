@@ -10,14 +10,14 @@ using RemoveEdgeCommand = FlowForge.App.Commands.RemoveEdgeCommand;
 using RemoveNodeCommand = FlowForge.App.Commands.RemoveNodeCommand;
 using FlowForge.Core.Serialization;
 using ReactiveUI;
-using ReactiveUI.Fody.Helpers;
+using ReactiveUI.SourceGenerators;
 
 namespace FlowForge.App.ViewModels;
 
 /// <summary>
 /// 画布 ViewModel，管理节点集合与画布级命令。
 /// </summary>
-public sealed class CanvasViewModel : ReactiveObject
+public sealed partial class CanvasViewModel : ReactiveObject
 {
     private readonly CommandHistory _commandHistory;
     private readonly NodeRegistry _registry;
@@ -69,13 +69,13 @@ public sealed class CanvasViewModel : ReactiveObject
     /// 当前属性面板使用的主选中节点。
     /// </summary>
     [Reactive]
-    public NodeViewModel? SelectedNode { get; private set; }
+    public partial NodeViewModel? SelectedNode { get; private set; }
 
     /// <summary>
     /// 当前选中的连线。
     /// </summary>
     [Reactive]
-    public EdgeViewModel? SelectedEdge { get; private set; }
+    public partial EdgeViewModel? SelectedEdge { get; private set; }
 
     /// <summary>
     /// 当前是否存在已选中的节点或连线。
@@ -87,19 +87,19 @@ public sealed class CanvasViewModel : ReactiveObject
     /// 当前拖拽中的草稿连线。
     /// </summary>
     [Reactive]
-    public EdgeViewModel? DraftEdge { get; private set; }
+    public partial EdgeViewModel? DraftEdge { get; private set; }
 
     /// <summary>
     /// 当前预览的目标端口。
     /// </summary>
     [Reactive]
-    public PortViewModel? PreviewTargetPort { get; private set; }
+    public partial PortViewModel? PreviewTargetPort { get; private set; }
 
     /// <summary>
     /// 当前连线目标兼容状态。
     /// </summary>
     [Reactive]
-    public ConnectionPreviewState ConnectionPreviewState { get; private set; }
+    public partial ConnectionPreviewState ConnectionPreviewState { get; private set; }
 
     /// <summary>
     /// 按位移移动节点的命令。

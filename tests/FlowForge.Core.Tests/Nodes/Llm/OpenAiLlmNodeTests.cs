@@ -23,9 +23,9 @@ public sealed class OpenAiLlmNodeTests
         node.Inputs.Should().ContainSingle().Which.Should().BeSameAs(node.PromptInput);
         node.Outputs.Should().ContainSingle().Which.Should().BeSameAs(node.ResponseOutput);
         node.PromptInput.Id.Should().Be("prompt");
-        node.PromptInput.DataType.Should().Be(typeof(string));
+        node.PromptInput.DataType.Should().Be<string>();
         node.ResponseOutput.Id.Should().Be("response");
-        node.ResponseOutput.DataType.Should().Be(typeof(string));
+        node.ResponseOutput.DataType.Should().Be<string>();
         node.Config.Should().BeSameAs(config);
     }
 

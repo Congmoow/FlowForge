@@ -3,4 +3,9 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CA1707</NoWarn>
   </PropertyGroup>
+
+  <!-- 从当前配置的项目输出复制插件，避免将夹具加载到默认程序集上下文。 -->
+  <Target Name="CopyPluginFixtures" AfterTargets="Build" Condition="'@(PluginAssembly)' != ''">
+    <Copy SourceFiles="@(PluginAssembly)" DestinationFolder="$(OutDir)plugin-fixtures" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
