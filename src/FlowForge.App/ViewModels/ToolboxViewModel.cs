@@ -11,6 +11,8 @@ namespace FlowForge.App.ViewModels;
 /// </summary>
 public sealed partial class ToolboxViewModel : ReactiveObject
 {
+    private NodeTemplateViewModel[] catalog = [];
+
     /// <summary>
     /// 初始化节点库 ViewModel。
     /// </summary>
@@ -29,6 +31,13 @@ public sealed partial class ToolboxViewModel : ReactiveObject
 
         Registry = registry;
         Templates = [];
+        PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SearchText))
+            {
+                Filter();
+            }
+        };
         Refresh();
     }
 
@@ -43,28 +52,53 @@ public sealed partial class ToolboxViewModel : ReactiveObject
     /// 当前选中的节点模板。
     /// </summary>
     [Reactive]
-    public partial NodeTemplateViewModel SelectedTemplate { get; set; } = null!;
+    public partial NodeTemplateViewModel? SelectedTemplate { get; set; }
+
+    /// <summary>按名称、类别或稳定类型标识过滤节点。</summary>
+    [Reactive]
+    public partial string? SearchText { get; set; }
+
+    /// <summary>当前搜索是否没有匹配项。</summary>
+    [Reactive]
+    public partial bool NoMatches { get; private set; }
 
     /// <summary>
     /// 从共享节点目录刷新模板，保留仍然存在的当前选择。
     /// </summary>
     public void Refresh()
     {
-        var selectedTypeId = SelectedTemplate?.TypeId;
-        var templates = Registry.Definitions.Select(ToTemplate).ToArray();
-        if (templates.Length == 0)
+        catalog = Registry.Definitions.Select(ToTemplate).ToArray();
+        if (catalog.Length == 0)
         {
             throw new InvalidOperationException("节点目录不能为空。");
         }
 
+        Filter();
+    }
+
+    private void Filter()
+    {
+        var selectedTypeId = SelectedTemplate?.TypeId;
+        var query = SearchText?.Trim() ?? string.Empty;
+        var groups = catalog.Where(item =>
+                item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                item.TypeId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                item.Category.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(item => item.Category);
         Templates.Clear();
-        foreach (var template in templates)
+        foreach (var group in groups)
         {
-            Templates.Add(template);
+            var first = true;
+            foreach (var template in group)
+            {
+                Templates.Add(template with { StartsGroup = first });
+                first = false;
+            }
         }
 
+        NoMatches = Templates.Count == 0;
         SelectedTemplate = Templates.FirstOrDefault(template => template.TypeId == selectedTypeId)
-            ?? Templates[0];
+            ?? Templates.FirstOrDefault();
     }
 
     private static NodeTemplateViewModel ToTemplate(NodeDefinition definition)

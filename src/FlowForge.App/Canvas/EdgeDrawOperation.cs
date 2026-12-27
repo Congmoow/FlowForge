@@ -31,7 +31,7 @@ public sealed class EdgeDrawOperation : ICustomDrawOperation
             strokeWidth);
         renderPoints = CreateRenderPoints(snapshot.StartPoint, snapshot.EndPoint, controlPoints);
         pen = CanvasPenCache.Get(
-            Color.Parse(snapshot.IsSelected ? "#2563EB" : "#64748B"),
+            Color.Parse(snapshot.IsSelected ? "#006E61" : "#679E99"),
             strokeWidth);
     }
 

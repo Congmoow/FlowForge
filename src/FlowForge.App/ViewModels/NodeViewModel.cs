@@ -1,6 +1,10 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using FlowForge.Core.Abstractions;
+using FlowForge.Core.Nodes.DataSource;
+using FlowForge.Core.Nodes.Llm;
+using FlowForge.Core.Nodes.Sink;
+using FlowForge.Core.Nodes.Transform;
 using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 
@@ -115,8 +119,28 @@ public sealed partial class NodeViewModel : ReactiveObject
         {
             Node.Config = value;
             this.RaisePropertyChanged();
+            this.RaisePropertyChanged(nameof(Summary));
         }
     }
+
+    /// <summary>供画布展示的配置摘要，避免暴露完整路径、密钥或输入内容。</summary>
+    public string Summary => Config switch
+    {
+        CsvDataSourceConfig csv => FileLabel(csv.FilePath),
+        TextDataSourceConfig text => FileLabel(text.FilePath),
+        FileWriterSinkNodeConfig writer => FileLabel(writer.FilePath),
+        OpenAiLlmNodeConfig openAi => openAi.Model,
+        DeepSeekLlmNodeConfig deepSeek => deepSeek.Model,
+        ForeachNodeConfig => "逐项发送集合元素",
+        JsonParseNodeConfig => "将文本解析为 JSON",
+        TextConcatNodeConfig => "合并文本片段",
+        RegexExtractNodeConfig regex => $"提取第 {regex.Group} 组",
+        ConsoleSinkNodeConfig => "在运行结果中预览",
+        _ => TypeId,
+    };
+
+    private static string FileLabel(string filePath) =>
+        string.IsNullOrWhiteSpace(filePath) ? "待选择文件" : Path.GetFileName(filePath);
 
     /// <summary>
     /// 节点左上角坐标。
@@ -135,6 +159,10 @@ public sealed partial class NodeViewModel : ReactiveObject
     /// </summary>
     [Reactive]
     public partial NodeExecutionVisualState ExecutionState { get; set; }
+
+    /// <summary>当前运行中节点从开始到结束的实测时长。</summary>
+    [Reactive]
+    public partial string ElapsedText { get; internal set; } = string.Empty;
 
     private sealed class CompatibilityNode(Guid id, string typeId) : INode
     {

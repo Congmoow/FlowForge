@@ -79,6 +79,22 @@ public sealed class CanvasViewport
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>将世界范围居中显示，保留四周操作空间，不放大单个小节点。</summary>
+    public void Fit(Rect bounds, double padding = 32)
+    {
+        if (ViewSize.Width <= 0 || ViewSize.Height <= 0 || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var zoom = Math.Clamp(Math.Min(
+            (ViewSize.Width - padding * 2) / bounds.Width,
+            (ViewSize.Height - padding * 2) / bounds.Height), ViewportTransform.MinimumZoom, 1);
+        var pan = new Vector(bounds.Center.X - ViewSize.Width / (2 * zoom), bounds.Center.Y - ViewSize.Height / (2 * zoom));
+        Transform = new ViewportTransform(zoom, pan);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>
     /// 根据缩放比例返回保持约 24 view 像素间距的 world 网格步长。
     /// </summary>

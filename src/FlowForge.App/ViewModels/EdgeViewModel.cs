@@ -18,8 +18,16 @@ public sealed partial class EdgeViewModel : ReactiveObject
         Target = target;
         DraftEndPoint = draftEndPoint;
 
-        this.WhenAnyValue(edge => edge.DraftEndPoint)
-            .Subscribe(_ => this.RaisePropertyChanged(nameof(EndPoint)));
+        if (target is null)
+        {
+            PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(DraftEndPoint))
+                {
+                    this.RaisePropertyChanged(nameof(EndPoint));
+                }
+            };
+        }
     }
 
     /// <summary>

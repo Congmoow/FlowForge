@@ -15,29 +15,17 @@ namespace FlowForge.App.Controls;
 /// </summary>
 public sealed class NodeCanvas : Panel, IDisposable
 {
-    private const double NodeWidth = 220;
-    private const double NodeHeight = 96;
-    private const double NodeHeaderHeight = 32;
-    private const double PortRadius = 5;
     private const double PortHitRadius = 10;
     private const double EdgeStrokeWidth = 2;
 
-    private static readonly IBrush CanvasBackground = new SolidColorBrush(Color.Parse("#F8FAFC"));
-    private static readonly Pen GridPen = new(new SolidColorBrush(Color.Parse("#E2E8F0")), 1);
-    private static readonly IBrush NodeFill = new SolidColorBrush(Color.Parse("#FFFFFF"));
-    private static readonly IBrush PortFill = new SolidColorBrush(Color.Parse("#2563EB"));
-    private static readonly Pen PortStroke = new(new SolidColorBrush(Color.Parse("#FFFFFF")), 1.5);
-    private static readonly Pen EdgePen = new(new SolidColorBrush(Color.Parse("#64748B")), EdgeStrokeWidth);
-    private static readonly IBrush IncompatibleFill = new SolidColorBrush(Color.Parse("#DC2626"));
+    private static readonly IBrush CanvasBackground = new SolidColorBrush(Color.Parse("#F4F7FA"));
+    private static readonly IBrush GridDots = new SolidColorBrush(Color.Parse("#C7D3DE"));
+    private static readonly IDashStyle DotSpacing = new DashStyle([0.05, 13.95], 0);
+    private static readonly Pen EdgePen = new(new SolidColorBrush(Color.Parse("#087D70")), EdgeStrokeWidth);
+    private static readonly Pen CompatibleStroke = new(new SolidColorBrush(Color.Parse("#087D70")), 2);
+
+    private static readonly IBrush IncompatibleFill = new SolidColorBrush(Color.Parse("#C63440"));
     private static readonly Pen IncompatibleStroke = new(new SolidColorBrush(Color.Parse("#FFFFFF")), 1.5);
-    private static readonly IBrush HeaderFill = new SolidColorBrush(Color.Parse("#EFF6FF"));
-    private static readonly IBrush TextFill = new SolidColorBrush(Color.Parse("#1E293B"));
-
-    /// <summary>
-    /// Stage 1 中用于验证画布渲染链路的静态占位节点。
-    /// </summary>
-    public static Rect PlaceholderNode { get; } = new(96, 80, 220, 96);
-
     private Guid? draggingNodeId;
     private bool isDraggingSelection;
     private Dictionary<NodeViewModel, Point>? dragStartPositions;
@@ -51,8 +39,12 @@ public sealed class NodeCanvas : Panel, IDisposable
     private RetainedCanvasScene retainedScene = new();
     private readonly Dictionary<Guid, RetainedOperationVisual> nodeVisuals = [];
     private readonly Dictionary<Guid, RetainedOperationVisual> edgeVisuals = [];
+    private readonly HashSet<Guid> visibleIds = [];
+    private readonly List<Guid> removedIds = [];
+    private readonly MatrixTransform sceneTransform = new();
     private readonly CanvasBackgroundVisual backgroundVisual;
     private readonly Avalonia.Controls.Canvas sceneLayer;
+    private readonly IDisposable canvasSubscription;
     private bool disposed;
     private long renderFrameCount;
     private long sceneOperationRenderCount;
@@ -74,6 +66,8 @@ public sealed class NodeCanvas : Panel, IDisposable
     /// </summary>
     public NodeCanvas()
     {
+        // 两个绘制子层不接收输入，透明背景让画布本身成为整个编辑区域的命中目标。
+        Background = Brushes.Transparent;
         Focusable = true;
         ClipToBounds = true;
         backgroundVisual = new CanvasBackgroundVisual(this)
@@ -89,10 +83,10 @@ public sealed class NodeCanvas : Panel, IDisposable
         };
         Children.Add(backgroundVisual);
         Children.Add(sceneLayer);
-        sceneLayer.RenderTransform = new MatrixTransform(Viewport.Transform.WorldToViewMatrix);
+        sceneLayer.RenderTransform = sceneTransform;
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
-        this.GetObservable(CanvasProperty).Subscribe(ObserveCanvas);
+        canvasSubscription = this.GetObservable(CanvasProperty).Subscribe(ObserveCanvas);
         Viewport.Changed += OnViewportChanged;
     }
 
@@ -154,19 +148,19 @@ public sealed class NodeCanvas : Panel, IDisposable
     {
         return state switch
         {
-            NodeExecutionVisualState.Idle => Color.Parse("#2563EB"),
+            NodeExecutionVisualState.Idle => Color.Parse("#B8C9D7"),
             NodeExecutionVisualState.Running => Color.Parse("#D97706"),
-            NodeExecutionVisualState.Success => Color.Parse("#16A34A"),
-            NodeExecutionVisualState.Failed => Color.Parse("#DC2626"),
-            _ => Color.Parse("#2563EB"),
+            NodeExecutionVisualState.Success => Color.Parse("#087D60"),
+            NodeExecutionVisualState.Failed => Color.Parse("#C63440"),
+            _ => Color.Parse("#B8C9D7"),
         };
     }
 
     /// <inheritdoc />
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
-        base.OnSizeChanged(e);
         Viewport.ViewSize = e.NewSize;
+        base.OnSizeChanged(e);
     }
 
     /// <inheritdoc />
@@ -211,11 +205,7 @@ public sealed class NodeCanvas : Panel, IDisposable
                 }
 
                 DrawConnectionPreview(context, canvas);
-
-                return;
             }
-
-            DrawPlaceholderNode(context);
         }
     }
 
@@ -271,12 +261,13 @@ public sealed class NodeCanvas : Panel, IDisposable
         }
 
         Focus();
-        position = Viewport.Transform.ViewToWorld(position);
+        var pressInView = position;
+        position = Viewport.Transform.ViewToWorld(pressInView);
         var port = FindPortAt(canvas, position);
         var node = FindNodeAt(canvas, position);
-        if (ShouldUseAddNodeShortcut(e.KeyModifiers, node is not null, port is not null, Toolbox is not null))
+        if (ShouldUseAddNodeShortcut(e.KeyModifiers, node is not null, port is not null, Toolbox?.SelectedTemplate is not null))
         {
-            canvas.AddNodeFromTemplateCommand.Execute(new AddNodeFromTemplateRequest(Toolbox!.SelectedTemplate, position));
+            canvas.AddNodeFromTemplateCommand.Execute(new AddNodeFromTemplateRequest(Toolbox!.SelectedTemplate!, position));
             InvalidateVisual();
             e.Handled = true;
             return;
@@ -313,7 +304,8 @@ public sealed class NodeCanvas : Panel, IDisposable
         isDraggingSelection = node.IsSelected && canvas.Nodes.Count(candidate => candidate.IsSelected) > 1;
         dragStartPositions = (isDraggingSelection ? canvas.Nodes.Where(candidate => candidate.IsSelected) : [node])
             .ToDictionary(candidate => candidate, candidate => candidate.Position);
-        lastPointerPosition = position;
+        // 首次与后续移动都以视口坐标求差，再按缩放比例换算一次。
+        lastPointerPosition = pressInView;
         e.Pointer.Capture(this);
         e.Handled = true;
     }
@@ -328,7 +320,7 @@ public sealed class NodeCanvas : Panel, IDisposable
             var position = Viewport.Transform.ViewToWorld(e.GetPosition(this));
             edgeCanvas.UpdateEdgeDragCommand.Execute(position);
             edgeCanvas.PreviewEdgeTargetCommand.Execute(FindPortAt(edgeCanvas, position));
-            InvalidateVisual();
+            InvalidateCanvas();
             e.Handled = true;
             return;
         }
@@ -412,93 +404,53 @@ public sealed class NodeCanvas : Panel, IDisposable
 
     private static void DrawGrid(DrawingContext context, Rect bounds, double zoom)
     {
-        var gridSize = CanvasViewport.GridStepForZoom(zoom);
-        var pen = new Pen(GridPen.Brush, 1 / zoom);
-        var firstX = Math.Floor(bounds.Left / gridSize) * gridSize;
-        var firstY = Math.Floor(bounds.Top / gridSize) * gridSize;
-
-        for (var x = firstX; x <= bounds.Right; x += gridSize)
+        var step = CanvasViewport.GridStepForZoom(zoom);
+        var pen = new Pen(GridDots, step / 14, DotSpacing, PenLineCap.Round);
+        var x = Math.Floor(bounds.Left / step) * step;
+        var firstY = Math.Floor(bounds.Top / step) * step;
+        for (var y = firstY; y <= bounds.Bottom; y += step)
         {
-            context.DrawLine(pen, new Point(x, bounds.Top), new Point(x, bounds.Bottom));
-        }
-
-        for (var y = firstY; y <= bounds.Bottom; y += gridSize)
-        {
-            context.DrawLine(pen, new Point(bounds.Left, y), new Point(bounds.Right, y));
+            context.DrawLine(pen, new Point(x, y), new Point(bounds.Right, y));
         }
     }
 
-    private static void DrawPlaceholderNode(DrawingContext context)
+    /// <summary>显示全部节点，空画布恢复到原点。</summary>
+    public void FitToContent()
     {
-        DrawNode(context, PlaceholderNode, "CSV 读取", "静态占位节点");
-    }
-
-    private static void DrawNode(DrawingContext context, NodeViewModel node)
-    {
-        var bounds = new Rect(node.Position, new Size(NodeWidth, NodeHeight));
-        DrawNode(context, bounds, node.Title, node.TypeId, node.ExecutionState, node.IsSelected);
-        DrawPorts(context, node);
-    }
-
-    private static void DrawNodeText(DrawingContext context, NodeDrawOperation operation)
-    {
-        var bounds = operation.Bounds;
-        context.DrawText(operation.TitleText, new Point(bounds.X + 16, bounds.Y + 9));
-        context.DrawText(operation.BodyText, new Point(bounds.X + 16, bounds.Y + 52));
-    }
-
-    private static void DrawNode(
-        DrawingContext context,
-        Rect node,
-        string titleText,
-        string bodyText,
-        NodeExecutionVisualState state = NodeExecutionVisualState.Idle,
-        bool isSelected = false)
-    {
-        var header = new Rect(node.X, node.Y, node.Width, NodeHeaderHeight);
-
-        context.FillRectangle(NodeFill, node, 8);
-        var stroke = new Pen(new SolidColorBrush(ResolveNodeBorderColor(state)), isSelected ? 2.5 : 1.5);
-        context.DrawRectangle(stroke, node, 8);
-        context.FillRectangle(HeaderFill, header, 8);
-
-        var title = new FormattedText(
-            titleText,
-            System.Globalization.CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            Typeface.Default,
-            14,
-            TextFill);
-
-        context.DrawText(title, new Point(node.X + 16, node.Y + 9));
-
-        var body = new FormattedText(
-            bodyText,
-            System.Globalization.CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            Typeface.Default,
-            12,
-            TextFill);
-
-        context.DrawText(body, new Point(node.X + 16, node.Y + 52));
-    }
-
-    private static void DrawPorts(DrawingContext context, NodeViewModel node)
-    {
-        foreach (var port in node.Inputs.Concat(node.Outputs))
+        if (Canvas is not { Nodes.Count: > 0 } canvas)
         {
-            context.DrawEllipse(PortFill, PortStroke, port.AnchorPoint, PortRadius, PortRadius);
+            Viewport.Reset();
+            return;
         }
+
+        var bounds = CanvasCulling.NodeBounds(canvas.Nodes[0].Position);
+        foreach (var node in canvas.Nodes)
+        {
+            bounds = bounds.Union(CanvasCulling.NodeBounds(node.Position));
+        }
+
+        Viewport.Fit(bounds);
     }
 
     private static void DrawConnectionPreview(DrawingContext context, CanvasViewModel canvas)
     {
-        if (canvas.ConnectionPreviewState != ConnectionPreviewState.Incompatible || canvas.PreviewTargetPort is null)
+        if (canvas.PreviewTargetPort is not { } target)
         {
             return;
         }
 
-        var center = canvas.PreviewTargetPort.AnchorPoint + new Vector(-18, -18);
+        if (canvas.ConnectionPreviewState == ConnectionPreviewState.Compatible)
+        {
+            context.DrawEllipse(null, CompatibleStroke, target.AnchorPoint, 10, 10);
+            return;
+        }
+
+        if (canvas.ConnectionPreviewState != ConnectionPreviewState.Incompatible)
+        {
+            return;
+        }
+
+        var center = target.AnchorPoint + new Vector(-18, -18);
         context.DrawEllipse(IncompatibleFill, IncompatibleStroke, center, 8, 8);
         context.DrawLine(IncompatibleStroke, center + new Vector(-4, -4), center + new Vector(4, 4));
     }
@@ -507,7 +459,7 @@ public sealed class NodeCanvas : Panel, IDisposable
     {
         foreach (var node in canvas.Nodes.Reverse())
         {
-            var bounds = new Rect(node.Position, new Size(NodeWidth, NodeHeight));
+            var bounds = CanvasCulling.NodeBounds(node.Position);
             if (bounds.Contains(position))
             {
                 return node;
@@ -719,6 +671,34 @@ public sealed class NodeCanvas : Panel, IDisposable
         }
     }
 
+    /// <inheritdoc />
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        isSpacePressed = false;
+        base.OnLostFocus(e);
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        isPanning = false;
+        if (isDraggingEdge)
+        {
+            isDraggingEdge = false;
+            Canvas?.CancelEdgeDragCommand.Execute(null);
+        }
+
+        if (dragStartPositions is { } positions && Canvas is { } canvas)
+        {
+            dragStartPositions = null;
+            draggingNodeId = null;
+            isDraggingSelection = false;
+            canvas.CommitNodeMove(positions);
+        }
+
+        base.OnPointerCaptureLost(e);
+    }
+
     private void ObserveCanvas(CanvasViewModel? canvas)
     {
         retainedScene.Dispose();
@@ -802,8 +782,12 @@ public sealed class NodeCanvas : Panel, IDisposable
             return;
         }
 
-        retainedScene.UpdateNode(node);
-        if (observedCanvas is not null)
+        if (retainedScene.UpdateNode(node) is null)
+        {
+            return;
+        }
+
+        if (observedCanvas is not null && eventArgs.PropertyName is null or nameof(NodeViewModel.Position))
         {
             foreach (var edge in observedCanvas.Edges.Where(edge =>
                 edge.Source.Node.Id == node.Id || edge.Target?.Node.Id == node.Id))
@@ -821,6 +805,8 @@ public sealed class NodeCanvas : Panel, IDisposable
         return propertyName is null
             or nameof(NodeViewModel.Position)
             or nameof(NodeViewModel.IsSelected)
+            or nameof(NodeViewModel.Config)
+            or nameof(NodeViewModel.ElapsedText)
             or nameof(NodeViewModel.ExecutionState);
     }
 
@@ -902,27 +888,10 @@ public sealed class NodeCanvas : Panel, IDisposable
 
     private void SyncRetainedVisuals(bool arrangeChildren)
     {
-        var visibleNodes = retainedScene.NodeOperations
-            .Where(operation => CanvasCulling.IntersectsIncludingBoundary(
-                operation.Bounds,
-                Viewport.WorldBounds))
-            .ToDictionary(operation => operation.Snapshot.Id);
-        var visibleEdges = retainedScene.EdgeOperations
-            .Where(operation => CanvasCulling.IntersectsIncludingBoundary(
-                operation.Bounds,
-                Viewport.WorldBounds))
-            .ToDictionary(operation => operation.Snapshot.Id);
-
-        SyncVisualMap(nodeVisuals, visibleNodes);
-        SyncVisualMap(edgeVisuals, visibleEdges);
-        foreach (var visual in nodeVisuals.Values.Concat(edgeVisuals.Values))
-        {
-            visual.ApplyViewportTransform(Viewport.Transform);
-            Avalonia.Controls.Canvas.SetLeft(visual, visual.WorldBounds.Left);
-            Avalonia.Controls.Canvas.SetTop(visual, visual.WorldBounds.Top);
-        }
-
-        sceneLayer.RenderTransform = new MatrixTransform(Viewport.Transform.WorldToViewMatrix);
+        var bounds = Viewport.WorldBounds;
+        SyncVisualMap(nodeVisuals, retainedScene.NodeOperations, bounds);
+        SyncVisualMap(edgeVisuals, retainedScene.EdgeOperations, bounds);
+        sceneTransform.Matrix = Viewport.Transform.WorldToViewMatrix;
         if (arrangeChildren)
         {
             sceneLayer.InvalidateMeasure();
@@ -931,11 +900,18 @@ public sealed class NodeCanvas : Panel, IDisposable
 
     private void SyncVisualMap<T>(
         Dictionary<Guid, RetainedOperationVisual> visuals,
-        IReadOnlyDictionary<Guid, T> operations)
+        IReadOnlyCollection<T> operations,
+        Rect viewport)
         where T : ICustomDrawOperation
     {
-        foreach (var operation in operations.Values)
+        visibleIds.Clear();
+        foreach (var operation in operations)
         {
+            if (!CanvasCulling.IntersectsIncludingBoundary(operation.Bounds, viewport))
+            {
+                continue;
+            }
+
             var operationId = operation switch
             {
                 NodeDrawOperation node => node.Snapshot.Id,
@@ -943,21 +919,40 @@ public sealed class NodeCanvas : Panel, IDisposable
                 _ => throw new InvalidOperationException("未知 retained operation 类型。"),
             };
 
+            visibleIds.Add(operationId);
             if (visuals.TryGetValue(operationId, out var visual))
             {
+                var previous = visual.WorldBounds;
                 visual.Update(operation, Viewport.Transform);
-                continue;
+                if (previous == visual.WorldBounds)
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                visual = new RetainedOperationVisual(operation, Viewport.Transform, RecordSceneOperationRender)
+                {
+                    ZIndex = operation is EdgeDrawOperation ? 0 : 1,
+                };
+                visuals.Add(operationId, visual);
+                sceneLayer.Children.Add(visual);
             }
 
-            visual = new RetainedOperationVisual(operation, Viewport.Transform, RecordSceneOperationRender)
-            {
-                ZIndex = operation is EdgeDrawOperation ? 0 : 1,
-            };
-            visuals.Add(operationId, visual);
-            sceneLayer.Children.Add(visual);
+            Avalonia.Controls.Canvas.SetLeft(visual, visual.WorldBounds.Left);
+            Avalonia.Controls.Canvas.SetTop(visual, visual.WorldBounds.Top);
         }
 
-        foreach (var removed in visuals.Keys.Except(operations.Keys).ToArray())
+        removedIds.Clear();
+        foreach (var id in visuals.Keys)
+        {
+            if (!visibleIds.Contains(id))
+            {
+                removedIds.Add(id);
+            }
+        }
+
+        foreach (var removed in removedIds)
         {
             var visual = visuals[removed];
             visuals.Remove(removed);
@@ -1043,6 +1038,7 @@ public sealed class NodeCanvas : Panel, IDisposable
         }
 
         disposed = true;
+        canvasSubscription.Dispose();
         if (observedCanvas is not null)
         {
             observedCanvas.Nodes.CollectionChanged -= OnNodesChanged;

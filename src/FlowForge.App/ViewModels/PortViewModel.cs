@@ -71,6 +71,13 @@ public sealed class PortViewModel : ReactiveObject
     /// </summary>
     public Type DataType { get; }
 
+    /// <summary>用于在有限的面板空间中展示端口类型。</summary>
+    public string TypeLabel => DataType == typeof(IEnumerable<Dictionary<string, string>>)
+        ? "CSV 行集合"
+        : DataType == typeof(System.Collections.IEnumerable)
+            ? "集合"
+            : DataType.Name;
+
     /// <summary>
     /// 端口在同侧边缘上的排序索引。
     /// </summary>

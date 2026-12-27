@@ -1,4 +1,7 @@
 using FlowForge.App.ViewModels;
+using FlowForge.Core.Nodes.DataSource;
+using FlowForge.Core.Nodes.Llm;
+using FlowForge.Core.Serialization;
 using FluentAssertions;
 using Avalonia;
 
@@ -6,6 +9,24 @@ namespace FlowForge.App.Tests;
 
 public sealed class NodeViewModelTests
 {
+    [Fact]
+    public void Summary_BuiltInNodes_OnlyShowsPublicDisplayInformation()
+    {
+        var nodes = NodeRegistry.CreateDefault().Definitions.ToDictionary(
+            definition => definition.TypeId,
+            definition => new NodeViewModel(definition.Create(Guid.NewGuid()), definition, 0, 0));
+        nodes.Values.Should().OnlyContain(node => !string.IsNullOrWhiteSpace(node.Summary));
+        var csv = nodes["core.datasource.csv"];
+        csv.Config = new CsvDataSourceConfig(Path.Combine("private", "my-orders.csv"));
+        csv.Summary.Should().Be("my-orders.csv");
+        var model = nodes["core.llm.openai"];
+        model.Config = new OpenAiLlmNodeConfig("secret-reference", "demo-model");
+        model.Summary.Should().Be("demo-model");
+        csv.Outputs.Single().TypeLabel.Should().Be("CSV 行集合");
+        nodes["core.transform.foreach"].Inputs.Single().TypeLabel.Should().Be("集合");
+        nodes["core.datasource.text"].Outputs.Single().TypeLabel.Should().Be("String");
+    }
+
     [Fact]
     public void Constructor_RequiredValues_SetsIdentityAndPosition()
     {

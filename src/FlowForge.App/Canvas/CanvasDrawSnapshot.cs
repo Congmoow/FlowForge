@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Media;
+using FlowForge.App.ViewModels;
 
 namespace FlowForge.App.Canvas;
 
@@ -12,7 +13,11 @@ public sealed record NodeDrawSnapshot(
     string Body,
     Color BorderColor,
     bool IsSelected,
-    ImmutableArray<Point> PortPoints);
+    ImmutableArray<Point> PortPoints,
+    string? Summary = null,
+    NodeExecutionVisualState State = NodeExecutionVisualState.Idle,
+    string Elapsed = "",
+    string Ports = "");
 
 /// <summary>连线绘制所需的不可变快照。</summary>
 public sealed record EdgeDrawSnapshot(

@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows.Input;
 using Avalonia;
 using AddEdgeCommand = FlowForge.App.Commands.AddEdgeCommand;
@@ -21,6 +23,8 @@ public sealed partial class CanvasViewModel : ReactiveObject
 {
     private readonly CommandHistory _commandHistory;
     private readonly NodeRegistry _registry;
+    private readonly CanvasItems<NodeViewModel> nodes = [];
+    private readonly CanvasItems<EdgeViewModel> edges = [];
 
     /// <summary>
     /// 初始化画布 ViewModel。
@@ -58,12 +62,12 @@ public sealed partial class CanvasViewModel : ReactiveObject
     /// <summary>
     /// 当前画布上的节点集合。
     /// </summary>
-    public ObservableCollection<NodeViewModel> Nodes { get; } = [];
+    public ObservableCollection<NodeViewModel> Nodes => nodes;
 
     /// <summary>
     /// 当前画布上的连线集合。
     /// </summary>
-    public ObservableCollection<EdgeViewModel> Edges { get; } = [];
+    public ObservableCollection<EdgeViewModel> Edges => edges;
 
     /// <summary>
     /// 当前属性面板使用的主选中节点。
@@ -186,18 +190,29 @@ public sealed partial class CanvasViewModel : ReactiveObject
 
         var nodeSnapshot = nodes.ToArray();
         var edgeSnapshot = edges.ToArray();
-        Nodes.Clear();
-        Edges.Clear();
+        CancelEdgeDrag();
         SelectedNode = null;
         SelectedEdge = null;
-        foreach (var node in nodeSnapshot)
-        {
-            Nodes.Add(node);
-        }
+        this.nodes.ReplaceAll(nodeSnapshot);
+        this.edges.ReplaceAll(edgeSnapshot);
+        this.RaisePropertyChanged(nameof(HasSelection));
+    }
 
-        foreach (var edge in edgeSnapshot)
+    private sealed class CanvasItems<T> : ObservableCollection<T>
+    {
+        // 批量打开文档只通知一次 Reset，避免每添加一个节点都重建整张图。
+        internal void ReplaceAll(T[] items)
         {
-            Edges.Add(edge);
+            CheckReentrancy();
+            Items.Clear();
+            foreach (var item in items)
+            {
+                Items.Add(item);
+            }
+
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         }
     }
 
@@ -292,6 +307,7 @@ public sealed partial class CanvasViewModel : ReactiveObject
     {
         SelectedNode = Nodes.FirstOrDefault(candidate => candidate.IsSelected);
         SelectedEdge = Edges.FirstOrDefault(candidate => candidate.IsSelected);
+        this.RaisePropertyChanged(nameof(HasSelection));
     }
 
     private void ClearNodeSelection()
@@ -443,7 +459,7 @@ public sealed partial class CanvasViewModel : ReactiveObject
             return;
         }
 
-        ConnectionPreviewState = DraftEdge.Source.CanConnectTo(target)
+        ConnectionPreviewState = DraftEdge.Source.CanConnectTo(target) && !HasIncomingEdge(target)
             ? ConnectionPreviewState.Compatible
             : ConnectionPreviewState.Incompatible;
     }

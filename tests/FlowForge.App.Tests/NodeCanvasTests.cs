@@ -11,14 +11,22 @@ namespace FlowForge.App.Tests;
 public sealed class NodeCanvasTests
 {
     [Fact]
-    public void PlaceholderNode_DefaultValue_UsesExpectedBounds()
+    public void FitToContent_EmptyAndDistantNodes_CentersOnlyRealContent()
     {
-        var node = NodeCanvas.PlaceholderNode;
+        var model = new CanvasViewModel();
+        using var canvas = new NodeCanvas { Canvas = model };
+        canvas.Viewport.ViewSize = new Size(650, 400);
+        canvas.Viewport.PanBy(new Vector(80, 40));
+        canvas.FitToContent();
+        canvas.Viewport.Transform.Pan.Should().Be(default(Vector));
+        canvas.RetainedVisuals.Should().BeEmpty();
 
-        node.X.Should().Be(96);
-        node.Y.Should().Be(80);
-        node.Width.Should().Be(220);
-        node.Height.Should().Be(96);
+        model.Nodes.Add(new NodeViewModel(Guid.NewGuid(), "source", "源", -250, 120));
+        model.Nodes.Add(new NodeViewModel(Guid.NewGuid(), "sink", "目标", 640, -100));
+        canvas.FitToContent();
+        canvas.Viewport.WorldBounds.Contains(new Point(-250, 120)).Should().BeTrue();
+        canvas.Viewport.WorldBounds.Contains(new Point(860, -4)).Should().BeTrue();
+        canvas.Viewport.Transform.Zoom.Should().BeLessThan(1);
     }
 
     [Fact]
@@ -78,10 +86,10 @@ public sealed class NodeCanvasTests
     }
 
     [Theory]
-    [InlineData(NodeExecutionVisualState.Idle, "#2563EB")]
+    [InlineData(NodeExecutionVisualState.Idle, "#B8C9D7")]
     [InlineData(NodeExecutionVisualState.Running, "#D97706")]
-    [InlineData(NodeExecutionVisualState.Success, "#16A34A")]
-    [InlineData(NodeExecutionVisualState.Failed, "#DC2626")]
+    [InlineData(NodeExecutionVisualState.Success, "#087D60")]
+    [InlineData(NodeExecutionVisualState.Failed, "#C63440")]
     public void ResolveNodeBorderColor_DifferentExecutionStates_ReturnExpectedColor(
         NodeExecutionVisualState state,
         string expectedColor)

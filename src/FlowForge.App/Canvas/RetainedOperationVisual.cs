@@ -112,8 +112,7 @@ public sealed class RetainedOperationVisual : Control, IDisposable
             return;
         }
 
-        context.DrawText(node.TitleText, new Point(16, 9));
-        context.DrawText(node.BodyText, new Point(16, 52));
+        node.DrawContent(context);
     }
 
     /// <summary>释放子 visual 持有的局部 operation 包装。</summary>
