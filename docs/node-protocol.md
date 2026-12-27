@@ -86,7 +86,9 @@ public sealed record RegexExtractNodeConfig(
     int Group = 0) : INodeConfig;
 ```
 
-当前支持的编辑器为 `TextBox`、`MultilineText`、`NumericUpDown`、`ComboBox`、`FilePicker` 和 `Password`。Password 编辑器只接收或显示密钥引用；实现不得把 API Key 明文放入 `Config`、日志或 `.ffw` 文件。
+当前支持 `TextBox`、`MultilineText`、`NumericUpDown`、`ComboBox`、`FilePicker` 和 `Password` 六种编辑器。文件读取节点选择已有文件，写入节点可指定尚未创建的路径。密码框接收用户输入后交给系统密钥存储，表单不回填密钥，`Config` 与 `.ffw` 仅保存引用。
+
+桌面运行前会检查以 `core.` 开头的节点是否已连接全部输入，并按 `ConfigField.Required` 检查必填项。运行时通过节点工厂创建独立实例，使用启动时的配置。插件应将配置建模为不可变数据，避免多个实例修改共享对象。
 
 ## 5. 内置节点目录
 
@@ -94,7 +96,7 @@ public sealed record RegexExtractNodeConfig(
 
 | TypeId | 名称 | 输入端口 | 输出端口 | 配置 |
 | --- | --- | --- | --- | --- |
-| `core.datasource.csv` | CSV 读取 | — | `rows: IEnumerable<Dictionary<string,string>>` | `filePath`、`hasHeader`、`delimiter` |
+| `core.datasource.csv` | CSV 读取 | — | `rows: IEnumerable<Dictionary<string,string>>` | `filePath`、`hasHeader`、`delimiter`、`batchSize` |
 | `core.datasource.text` | 文本读取 | — | `content: string` | `filePath`、`encoding` |
 | `core.transform.json-parse` | JSON 解析 | `text: string` | `json: JsonElement` | 无 |
 | `core.transform.text-concat` | 文本拼接 | `parts: string[]` | `result: string` | `separator` |
@@ -105,7 +107,9 @@ public sealed record RegexExtractNodeConfig(
 | `core.sink.file-writer` | 写文件 | `content: string` | — | `filePath`、`append` |
 | `core.sink.console` | 控制台输出 | `value: object` | — | 无 |
 
-节点配置字段的 JSON 命名遵守 `System.Text.Json` 的 camelCase 规则；端口 `Id` 和 `TypeId` 使用区分大小写的稳定字符串。新版本若改变已有字段的含义或结构，必须递增 schema 版本并添加迁移，而不是静默改变旧文件的解释方式。
+节点配置字段的 JSON 命名遵守 `System.Text.Json` 的 camelCase 规则。端口 `Id` 和 `TypeId` 区分大小写。若修改已有字段的含义或结构，必须递增 schema 版本并添加迁移。
+
+[`csv-stream.ffw`](../samples/csv-stream.ffw) 将 `batchSize` 设为 2，每次最多发送两行。遍历节点通过 `ReadAllAsync` 接收多批数据，再把每一行分别写入下游。控制台节点逐行输出，桌面预览最多保留 16,384 个 UTF-16 代码单元。默认 `batchSize = 0` 仍保持整文件单批输出。
 
 ## 6. 插件协议
 
