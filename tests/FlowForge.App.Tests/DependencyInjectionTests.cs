@@ -22,14 +22,14 @@ public sealed class DependencyInjectionTests
     }
 
     [Fact]
-    public void AddFlowForgeApp_DefaultServices_ResolvesStage3RunnerAndScheduler()
+    public void AddFlowForgeApp_DefaultServices_ResolvesWorkflowRunnerAndScheduler()
     {
         var services = new ServiceCollection();
 
         services.AddFlowForgeApp();
         using var provider = services.BuildServiceProvider();
 
-        provider.GetRequiredService<IStage3WorkflowRunner>().Should().NotBeNull();
+        provider.GetRequiredService<IWorkflowRunner>().Should().NotBeNull();
         provider.GetRequiredService<WorkflowScheduler>().Should().NotBeNull();
     }
 }

@@ -139,24 +139,24 @@ public sealed class ViewModelCoverageTests
     }
 
     [Fact]
-    public void MainWindow_NullRunnerArguments_AreRejectedByCompatibilityConstructors()
+    public void MainWindow_NullRunnerAndFiles_AreRejected()
     {
         var files = new FakeWorkflowFileService();
 
-        Action legacy = () => _ = new MainWindowViewModel((IStage3WorkflowRunner)null!, files);
+        Action missingFiles = () => _ = new MainWindowViewModel(new FakeWorkflowRunner(), null!);
         Action current = () => _ = new MainWindowViewModel(
             (IWorkflowRunner)null!,
             files,
             NodeRegistry.CreateDefault());
 
-        legacy.Should().Throw<ArgumentNullException>().Which.ParamName.Should().Be("legacyWorkflowRunner");
+        missingFiles.Should().Throw<ArgumentNullException>().Which.ParamName.Should().Be("workflowFileService");
         current.Should().Throw<ArgumentNullException>().Which.ParamName.Should().Be("workflowRunner");
     }
 
     [Fact]
     public async Task MainWindow_RunGeneralFailure_MarksRunningNodesFailedAndCanDisposeTwice()
     {
-        var runner = new FakeStage3WorkflowRunner
+        var runner = new FakeWorkflowRunner
         {
             Handler = (progress, _) =>
             {
@@ -166,7 +166,7 @@ public sealed class ViewModelCoverageTests
                 return Task.FromException(new InvalidOperationException("一般错误"));
             },
         };
-        using var viewModel = new MainWindowViewModel(runner);
+        using var viewModel = EditorTestGraph.Create(runner);
 
         await viewModel.RunCommand.Execute().ToTask();
 
@@ -182,7 +182,7 @@ public sealed class ViewModelCoverageTests
     public async Task MainWindow_OpenAndSaveCancellation_KeepCurrentDocumentState()
     {
         var files = new FakeWorkflowFileService();
-        using var viewModel = new MainWindowViewModel(new FakeStage3WorkflowRunner(), files);
+        using var viewModel = EditorTestGraph.Create(new FakeWorkflowRunner(), files);
 
         await viewModel.OpenCommand.Execute().ToTask();
         await viewModel.SaveCommand.Execute().ToTask();
@@ -194,7 +194,7 @@ public sealed class ViewModelCoverageTests
     [Fact]
     public async Task MainWindow_UnknownExecutionEvent_LeavesCanvasStable()
     {
-        var runner = new FakeStage3WorkflowRunner
+        var runner = new FakeWorkflowRunner
         {
             Handler = (progress, _) =>
             {
@@ -205,11 +205,11 @@ public sealed class ViewModelCoverageTests
                 return Task.CompletedTask;
             },
         };
-        using var viewModel = new MainWindowViewModel(runner);
+        using var viewModel = EditorTestGraph.Create(runner);
 
         await viewModel.RunCommand.Execute().ToTask();
 
-        viewModel.StatusMessage.Should().Be("示例工作流运行完成。");
+        viewModel.StatusMessage.Should().Be("工作流运行完成。");
         viewModel.Canvas.Nodes.Should().OnlyContain(node => node.ExecutionState == NodeExecutionVisualState.Idle);
     }
 
@@ -246,25 +246,14 @@ public sealed class ViewModelCoverageTests
                 "value"));
     }
 
-    private sealed class FakeStage3WorkflowRunner : IStage3WorkflowRunner
+    private sealed class FakeWorkflowRunner : IWorkflowRunner
     {
         public Func<IProgress<NodeExecutionEvent>, CancellationToken, Task> Handler { get; init; }
             = static (_, _) => Task.CompletedTask;
 
-        public Task RunAsync(IProgress<NodeExecutionEvent> progress, CancellationToken cancellationToken)
+        public Task RunAsync(CoreWorkflow workflow, IProgress<NodeExecutionEvent> progress, CancellationToken cancellationToken)
         {
             return Handler(progress, cancellationToken);
-        }
-    }
-
-    private sealed class FakeWorkflowRunner : IWorkflowRunner
-    {
-        public Task RunAsync(
-            CoreWorkflow workflow,
-            IProgress<NodeExecutionEvent> progress,
-            CancellationToken cancellationToken)
-        {
-            return Task.CompletedTask;
         }
     }
 

@@ -68,7 +68,12 @@ public sealed class WorkflowBindingTests
         await viewModel.RunCommand.Execute().ToTask();
 
         runner.Workflow.Should().NotBeNull();
-        runner.Workflow!.Nodes.Should().ContainSingle().Which.Should().BeSameAs(node);
+        var snapshot = runner.Workflow!.Nodes.Should().ContainSingle().Which;
+        snapshot.Should().NotBeSameAs(node);
+        snapshot.Id.Should().Be(node.Id);
+        snapshot.Config.Should().Be(node.Config);
+        node.Config = new FlowForge.Core.Nodes.Transform.TextConcatNodeConfig(";");
+        snapshot.Config.Should().Be(new FlowForge.Core.Nodes.Transform.TextConcatNodeConfig("|"));
         viewModel.StatusMessage.Should().Be("工作流运行完成。");
     }
 

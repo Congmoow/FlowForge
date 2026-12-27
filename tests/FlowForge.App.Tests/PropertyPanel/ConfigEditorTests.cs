@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Reactive.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using FlowForge.App.Controls;
@@ -7,6 +8,7 @@ using FlowForge.App.ViewModels;
 using FlowForge.Core.Abstractions;
 using FlowForge.Core.Nodes.DataSource;
 using FlowForge.Core.Nodes.Llm;
+using FlowForge.Core.Nodes.Sink;
 using FlowForge.Core.Nodes.Transform;
 using FlowForge.Core.Serialization;
 using FluentAssertions;
@@ -15,6 +17,48 @@ namespace FlowForge.App.Tests.PropertyPanel;
 
 public sealed class ConfigEditorTests
 {
+    [Fact]
+    public async Task FilePickerEditor_WriterNode_UsesOutputDialogForNewDestination()
+    {
+        var definition = NodeRegistry.CreateDefault().GetDefinition("core.sink.file-writer");
+        var node = new NodeViewModel(definition.Create(Guid.NewGuid()), definition, default(Point));
+        var picker = new FakeFilePickerService { SelectedPath = "source.txt", OutputPath = "destination.txt" };
+        using var panel = new PropertyPanelViewModel(null, filePickerService: picker);
+        panel.SetSelectedNode(node);
+
+        var selected = await panel.Fields.Single(item => item.Editor == "FilePicker")
+            .PickFileAsync(TestContext.Current.CancellationToken);
+
+        selected.Should().BeTrue();
+        node.Config.Should().Be(new FileWriterSinkNodeConfig("destination.txt"));
+    }
+
+    [Fact]
+    public async Task SaveCommand_FileSelectionInProgress_IncludesCommittedValue()
+    {
+        var registry = NodeRegistry.CreateDefault();
+        var definition = registry.GetDefinition("core.datasource.text");
+        var files = new FakeWorkflowFileService { SavedPath = "copy.ffw" };
+        var picker = new PendingFilePicker();
+        using var editor = new MainWindowViewModel(new NoOpWorkflowRunner(), files, registry, filePickerService: picker);
+        var node = new NodeViewModel(definition.Create(Guid.NewGuid()), definition, default(Point));
+        editor.Canvas.Nodes.Add(node);
+        editor.PropertyPanel.SetSelectedNode(node);
+        var pending = editor.PropertyPanel.Fields.Single(item => item.Editor == "FilePicker")
+            .PickFileAsync(TestContext.Current.CancellationToken);
+        var save = editor.SaveCommand.Execute().ToTask();
+
+        save.IsCompleted.Should().BeFalse();
+        files.Written.Should().BeNull();
+        picker.Picked.SetResult("current.txt");
+        await pending;
+        await save;
+
+        files.Written!.Nodes.Single().Config.GetProperty("filePath").GetString().Should().Be("current.txt");
+        editor.HasChanges.Should().BeFalse();
+        editor.PropertyPanel.HasPendingEdits.Should().BeFalse();
+    }
+
     [Fact]
     public void BuiltInConfigs_DeclareAllSixSupportedEditorKinds()
     {
@@ -245,7 +289,10 @@ public sealed class ConfigEditorTests
 
     private sealed class FakeWorkflowFileService : IWorkflowFileService
     {
+        public Task<UnsavedChangesChoice> ConfirmChangesAsync(string name) => Task.FromResult(UnsavedChangesChoice.Discard);
+
         public string? SavedPath { get; init; }
+        public WorkflowDocument? Written { get; private set; }
 
         public Task<WorkflowOpenResult?> OpenAsync(CancellationToken cancellationToken = default)
         {
@@ -258,6 +305,7 @@ public sealed class ConfigEditorTests
             bool saveAs,
             CancellationToken cancellationToken = default)
         {
+            Written = document;
             return Task.FromResult(SavedPath ?? currentPath);
         }
     }
@@ -265,11 +313,23 @@ public sealed class ConfigEditorTests
     private sealed class FakeFilePickerService : IFilePickerService
     {
         public string? SelectedPath { get; init; }
+        public string? OutputPath { get; init; }
+
+        public Task<string?> PickOutputFileAsync(string? currentPath, CancellationToken cancellationToken = default) =>
+            Task.FromResult(OutputPath);
 
         public Task<string?> PickFileAsync(string? currentPath, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(SelectedPath);
         }
+    }
+
+    private sealed class PendingFilePicker : IFilePickerService
+    {
+        public TaskCompletionSource<string?> Picked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string?> PickFileAsync(string? currentPath, CancellationToken cancellationToken = default) =>
+            Picked.Task.WaitAsync(cancellationToken);
     }
 
     private sealed class InMemorySecretStore : ISecretStore

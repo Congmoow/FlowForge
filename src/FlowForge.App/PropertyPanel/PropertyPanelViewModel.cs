@@ -3,6 +3,8 @@ using System.Diagnostics;
 using FlowForge.App.Commands;
 using FlowForge.App.Services;
 using FlowForge.Core.Abstractions;
+using FlowForge.Core.Nodes.Sink;
+using FlowForge.Core.Serialization;
 using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 
@@ -18,8 +20,19 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
     private readonly ISecretStore secretStore;
     private readonly IFilePickerService filePickerService;
     private readonly HashSet<string> sessionCreatedSecretIds = new(StringComparer.Ordinal);
+    private readonly HashSet<Task<bool>> pendingEdits = [];
     private ConfigDescriptor? descriptor;
     private bool isDisposed;
+
+    internal bool HasTemporarySecrets => sessionCreatedSecretIds.Count != 0;
+
+    internal bool HasPendingEdits => pendingEdits.Count != 0;
+
+    internal async Task<bool> WaitForEditsAsync()
+    {
+        var completed = await Task.WhenAll(pendingEdits.ToArray());
+        return completed.All(success => success);
+    }
 
     /// <summary>
     /// 初始化未绑定画布的属性面板。
@@ -92,23 +105,28 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
         {
             var fieldViewModel = new ConfigFieldViewModel(field, field.GetValue(node.Config));
             fieldViewModel.Configure(
-                (value, cancellationToken) => EditPropertyForNodeAsync(
-                    node,
-                    boundDescriptor,
-                    field.PropertyName,
-                    value,
-                    cancellationToken),
-                cancellationToken => PickFileForNodeAsync(
-                    node,
-                    boundDescriptor,
-                    field.PropertyName,
-                    cancellationToken),
-                cancellationToken => ClearSecretForNodeAsync(
-                    node,
-                    boundDescriptor,
-                    field.PropertyName,
-                    cancellationToken));
+                (value, token) => TrackEditAsync(fieldViewModel,
+                    EditPropertyForNodeAsync(node, boundDescriptor, field.PropertyName, value, token)),
+                token => TrackEditAsync(fieldViewModel,
+                    PickFileForNodeAsync(node, boundDescriptor, field.PropertyName, token)),
+                token => TrackEditAsync(fieldViewModel,
+                    ClearSecretForNodeAsync(node, boundDescriptor, field.PropertyName, token)));
             Fields.Add(fieldViewModel);
+        }
+    }
+
+    private async Task<bool> TrackEditAsync(ConfigFieldViewModel field, Task<bool> edit)
+    {
+        pendingEdits.Add(edit);
+        try
+        {
+            var success = await edit;
+            field.ErrorMessage = success ? null : ErrorMessage;
+            return success;
+        }
+        finally
+        {
+            pendingEdits.Remove(edit);
         }
     }
 
@@ -173,11 +191,25 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>
-    /// 将当前会话新分配的密钥引用标记为已随工作流文件持久化，避免切换文档时误删。
+    /// 仅保留实际写入文件的密钥引用。保存前已撤销或删除的节点仍应清理。
     /// </summary>
-    public void MarkSessionSecretsPersisted()
+    internal void MarkSessionSecretsPersisted(WorkflowDocument document)
     {
-        sessionCreatedSecretIds.Clear();
+        if (sessionCreatedSecretIds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var node in document.Nodes.Where(node => node.Config.ValueKind == System.Text.Json.JsonValueKind.Object))
+        {
+            foreach (var field in node.Config.EnumerateObject())
+            {
+                if (field.Value.ValueKind == System.Text.Json.JsonValueKind.String && field.Value.GetString() is { } reference)
+                {
+                    sessionCreatedSecretIds.Remove(reference);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -193,7 +225,7 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
         {
             try
             {
-                if (await secretStore.DeleteSecretAsync(secretId, cancellationToken).ConfigureAwait(false))
+                if (await secretStore.DeleteSecretAsync(secretId, cancellationToken))
                 {
                     deletedCount++;
                 }
@@ -248,8 +280,7 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
                 : existingReference!;
             try
             {
-                await secretStore.SetSecretAsync(secretReference, secretValue, cancellationToken)
-                    .ConfigureAwait(false);
+                await secretStore.SetSecretAsync(secretReference, secretValue, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -295,7 +326,7 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
         {
             try
             {
-                await secretStore.DeleteSecretAsync(existingReference, cancellationToken).ConfigureAwait(false);
+                await secretStore.DeleteSecretAsync(existingReference, cancellationToken);
                 sessionCreatedSecretIds.Remove(existingReference);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -335,15 +366,27 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
         }
 
         var currentPath = field.GetValue(targetNode.Config) as string;
-        var selectedPath = await filePickerService.PickFileAsync(currentPath, cancellationToken)
-            .ConfigureAwait(false);
+        ErrorMessage = null;
+        string? selectedPath;
+        try
+        {
+            selectedPath = targetNode.Config is FileWriterSinkNodeConfig
+                ? await filePickerService.PickOutputFileAsync(currentPath, cancellationToken)
+                : await filePickerService.PickFileAsync(currentPath, cancellationToken);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Trace.TraceError("文件选择失败：{0}", error);
+            ErrorMessage = "无法打开文件选择器，请稍后重试。";
+            return false;
+        }
         return selectedPath is not null
             && await EditPropertyForNodeAsync(
                 targetNode,
                 targetDescriptor,
                 propertyName,
                 selectedPath,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
     }
 
     private bool EditPropertyCore(
@@ -368,6 +411,12 @@ public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
                 propertyName,
                 rawValue,
                 allowEmptyRequired);
+
+            if (Equals(oldConfig, newConfig))
+            {
+                RefreshFieldValues();
+                return true;
+            }
 
             // setter 必须绑定到具体节点实例，而不是可变的 SelectedNode：
             // 否则改选其他节点或取消选择后再撤销，会把旧配置写到错误节点或触发空引用。

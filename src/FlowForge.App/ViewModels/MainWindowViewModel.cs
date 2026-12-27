@@ -1,7 +1,6 @@
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Reactive.Linq;
-using System.Text.Json;
-using FlowForge.App.Commands;
 using FlowForge.App.Diagnostics;
 using FlowForge.App.Services;
 using FlowForge.Core.Abstractions;
@@ -16,63 +15,29 @@ using RxVoid = ReactiveUI.Primitives.RxVoid;
 
 namespace FlowForge.App.ViewModels;
 
-/// <summary>
-/// 主窗口的根 ViewModel。
-/// </summary>
+/// <summary>协调编辑、文件操作和运行命令。文档转换与执行进度各自管理生命周期。</summary>
 public sealed partial class MainWindowViewModel : ReactiveObject, IDisposable
 {
-    private readonly IWorkflowRunner? workflowRunner;
-    private readonly IStage3WorkflowRunner? legacyWorkflowRunner;
-    private readonly IWorkflowFileService workflowFileService;
-    private readonly NodeRegistry nodeRegistry;
-    private readonly CommandHistory commandHistory = new();
-    private WorkflowDocument? currentDocument;
+    private readonly IWorkflowRunner runner;
+    private readonly WorkflowDocumentSession document;
+    private readonly IDisposable statusSubscription;
+    private string? lastRunStatus;
     private CancellationTokenSource? runCancellation;
     private bool isDisposed;
 
-    /// <summary>
-    /// 初始化主窗口 ViewModel。
-    /// </summary>
+    /// <summary>使用内置节点目录创建编辑器。</summary>
     public MainWindowViewModel()
-        : this(
-            new WorkflowRunner(new WorkflowScheduler()),
-            new AvaloniaWorkflowFileService(),
-            NodeRegistry.CreateDefault())
+        : this(new WorkflowRunner(new WorkflowScheduler()), new AvaloniaWorkflowFileService())
     {
     }
 
-    /// <summary>
-    /// 使用指定示例工作流运行器初始化主窗口 ViewModel。
-    /// </summary>
-    /// <param name="workflowRunner">Stage 3 示例工作流运行器。</param>
-    public MainWindowViewModel(IStage3WorkflowRunner workflowRunner)
-        : this(workflowRunner, new AvaloniaWorkflowFileService())
+    /// <summary>使用默认节点目录初始化主窗口。</summary>
+    public MainWindowViewModel(IWorkflowRunner workflowRunner, IWorkflowFileService workflowFileService)
+        : this(workflowRunner, workflowFileService, NodeRegistry.CreateDefault())
     {
     }
 
-    /// <summary>
-    /// 使用指定运行器和文件服务初始化主窗口 ViewModel。
-    /// </summary>
-    /// <param name="workflowRunner">Stage 3 示例工作流运行器。</param>
-    /// <param name="workflowFileService">工作流文件服务。</param>
-    public MainWindowViewModel(IStage3WorkflowRunner workflowRunner, IWorkflowFileService workflowFileService)
-        : this(
-            null,
-            workflowRunner,
-            workflowFileService,
-            NodeRegistry.CreateDefault(),
-            legacyMode: true)
-    {
-    }
-
-    /// <summary>
-    /// 使用当前画布工作流运行器、文件服务和节点目录初始化主窗口 ViewModel。
-    /// </summary>
-    /// <param name="workflowRunner">执行当前画布工作流的运行器。</param>
-    /// <param name="workflowFileService">工作流文件服务。</param>
-    /// <param name="nodeRegistry">统一节点目录。</param>
-    /// <param name="secretStore">可选的密钥存储。</param>
-    /// <param name="filePickerService">可选的文件选择服务。</param>
+    /// <summary>使用共享节点目录和桌面服务初始化主窗口。</summary>
     [ActivatorUtilitiesConstructor]
     public MainWindowViewModel(
         IWorkflowRunner workflowRunner,
@@ -80,207 +45,186 @@ public sealed partial class MainWindowViewModel : ReactiveObject, IDisposable
         NodeRegistry nodeRegistry,
         ISecretStore? secretStore = null,
         IFilePickerService? filePickerService = null)
-        : this(
-            workflowRunner,
-            null,
-            workflowFileService,
-            nodeRegistry,
-            legacyMode: false,
-            secretStore,
-            filePickerService)
     {
-    }
-
-    /// <summary>
-    /// 使用当前画布工作流运行器和文件服务初始化主窗口 ViewModel。
-    /// </summary>
-    /// <param name="workflowRunner">执行当前画布工作流的运行器。</param>
-    /// <param name="workflowFileService">工作流文件服务。</param>
-    public MainWindowViewModel(IWorkflowRunner workflowRunner, IWorkflowFileService workflowFileService)
-        : this(workflowRunner, workflowFileService, NodeRegistry.CreateDefault())
-    {
-    }
-
-    private MainWindowViewModel(
-        IWorkflowRunner? workflowRunner,
-        IStage3WorkflowRunner? legacyWorkflowRunner,
-        IWorkflowFileService workflowFileService,
-        NodeRegistry nodeRegistry,
-        bool legacyMode,
-        ISecretStore? secretStore = null,
-        IFilePickerService? filePickerService = null)
-    {
+        ArgumentNullException.ThrowIfNull(workflowRunner);
         ArgumentNullException.ThrowIfNull(workflowFileService);
         ArgumentNullException.ThrowIfNull(nodeRegistry);
-        if (legacyMode && legacyWorkflowRunner is null)
-        {
-            throw new ArgumentNullException(nameof(legacyWorkflowRunner));
-        }
-
-        if (!legacyMode && workflowRunner is null)
-        {
-            throw new ArgumentNullException(nameof(workflowRunner));
-        }
-
-        this.workflowRunner = workflowRunner;
-        this.legacyWorkflowRunner = legacyWorkflowRunner;
-        this.workflowFileService = workflowFileService;
-        this.nodeRegistry = nodeRegistry;
-        Canvas = new CanvasViewModel(commandHistory, nodeRegistry);
+        runner = workflowRunner;
+        Canvas = new CanvasViewModel(nodeRegistry);
         Toolbox = new ToolboxViewModel(nodeRegistry);
-        PropertyPanel = new PropertyPanelViewModel(
-            Canvas,
-            secretStore: secretStore,
-            filePickerService: filePickerService);
-        if (legacyMode)
-        {
-            SeedLegacyCanvas();
-        }
+        PropertyPanel = new PropertyPanelViewModel(Canvas, secretStore: secretStore, filePickerService: filePickerService);
+        document = new WorkflowDocumentSession(Canvas, PropertyPanel, workflowFileService, nodeRegistry);
+        Canvas.Nodes.CollectionChanged += OnNodesChanged;
+        Canvas.CommandHistory.Changed += OnHistoryChanged;
+        statusSubscription = this.WhenAnyValue(vm => vm.StatusMessage, vm => vm.Inspector.IsExpanded)
+            .Subscribe(_ => this.RaisePropertyChanged(nameof(StatusBarText)));
 
-        var canRun = this.WhenAnyValue(viewModel => viewModel.IsRunning).Select(isRunning => !isRunning);
-        var canStop = this.WhenAnyValue(viewModel => viewModel.IsRunning);
-        RunCommand = ReactiveCommand.CreateFromTask(RunAsync, canRun);
-        StopCommand = ReactiveCommand.Create(Stop, canStop);
-        NewCommand = ReactiveCommand.CreateFromTask(NewAsync);
-        OpenCommand = ReactiveCommand.CreateFromTask(OpenAsync);
-        SaveCommand = ReactiveCommand.CreateFromTask(() => SaveAsync(saveAs: false));
-        SaveAsCommand = ReactiveCommand.CreateFromTask(() => SaveAsync(saveAs: true));
+        var available = this.WhenAnyValue(vm => vm.IsRunning, vm => vm.IsBusy, (running, busy) => !running && !busy);
+        var canRun = available.CombineLatest(this.WhenAnyValue(vm => vm.HasNodes), (ready, any) => ready && any);
         var historyChanges = Observable.FromEventPattern(
-                handler => commandHistory.Changed += handler,
-                handler => commandHistory.Changed -= handler)
+                handler => Canvas.CommandHistory.Changed += handler,
+                handler => Canvas.CommandHistory.Changed -= handler)
             .Select(_ => RxVoid.Default)
             .StartWith(RxVoid.Default);
-        UndoCommand = ReactiveCommand.Create(() => { commandHistory.Undo(); }, historyChanges.Select(_ => commandHistory.CanUndo));
-        RedoCommand = ReactiveCommand.Create(() => { commandHistory.Redo(); }, historyChanges.Select(_ => commandHistory.CanRedo));
+
+        RunCommand = ReactiveCommand.CreateFromTask(RunAsync, canRun);
+        StopCommand = ReactiveCommand.Create(Stop, this.WhenAnyValue(vm => vm.IsRunning));
+        NewCommand = ReactiveCommand.CreateFromTask(() => ReplaceAsync(DocumentAction.New), available);
+        OpenCommand = ReactiveCommand.CreateFromTask(() => ReplaceAsync(DocumentAction.Open), available);
+        ExampleCommand = ReactiveCommand.CreateFromTask(() => ReplaceAsync(DocumentAction.Example), available);
+        SaveCommand = ReactiveCommand.CreateFromTask(() => SaveAsync(saveAs: false), available);
+        SaveAsCommand = ReactiveCommand.CreateFromTask(() => SaveAsync(saveAs: true), available);
+        UndoCommand = ReactiveCommand.Create(() => { Canvas.CommandHistory.Undo(); },
+            available.CombineLatest(historyChanges, (ready, _) => ready && Canvas.CommandHistory.CanUndo));
+        RedoCommand = ReactiveCommand.Create(() => { Canvas.CommandHistory.Redo(); },
+            available.CombineLatest(historyChanges, (ready, _) => ready && Canvas.CommandHistory.CanRedo));
     }
 
-    /// <summary>
-    /// 应用显示名称。
-    /// </summary>
+    /// <summary>应用名称。</summary>
     public string ApplicationName { get; } = "FlowForge";
 
-    /// <summary>
-    /// 左侧节点库标题。
-    /// </summary>
+    /// <summary>节点库标题。</summary>
     public string ToolboxTitle { get; } = "节点库";
 
-    /// <summary>
-    /// 中央画布标题。
-    /// </summary>
+    /// <summary>画布标题。</summary>
     public string CanvasTitle { get; } = "工作流画布";
 
-    /// <summary>
-    /// 右侧属性面板标题。
-    /// </summary>
+    /// <summary>属性面板标题。</summary>
     public string PropertyPanelTitle { get; } = "属性面板";
 
-    /// <summary>
-    /// 中央工作流画布。
-    /// </summary>
+    /// <summary>当前画布。</summary>
     public CanvasViewModel Canvas { get; }
 
-    /// <summary>
-    /// 开发模式性能 HUD 状态；普通模式下保持隐藏。
-    /// </summary>
+    /// <summary>开发模式性能叠层。</summary>
     public PerfHudViewModel PerfHud { get; } = new();
 
-    /// <summary>
-    /// 左侧节点库。
-    /// </summary>
+    /// <summary>可投放的节点模板。</summary>
     public ToolboxViewModel Toolbox { get; }
 
-    /// <summary>
-    /// 右侧节点属性面板。
-    /// </summary>
+    /// <summary>选中节点的配置表单。</summary>
     public PropertyPanelViewModel PropertyPanel { get; }
 
-    /// <summary>
-    /// 获取异步运行预置工作流的命令。
-    /// </summary>
+    /// <summary>本次运行的结果详情。</summary>
+    public RunInspectorViewModel Inspector { get; } = new();
+
+    /// <summary>运行当前画布。</summary>
     public ReactiveCommand<RxVoid, RxVoid> RunCommand { get; }
 
-    /// <summary>
-    /// 获取停止当前工作流的命令。
-    /// </summary>
+    /// <summary>请求停止当前运行。</summary>
     public ReactiveCommand<RxVoid, RxVoid> StopCommand { get; }
 
-    /// <summary>获取新建工作流命令。</summary>
+    /// <summary>创建空白工作流。</summary>
     public ReactiveCommand<RxVoid, RxVoid> NewCommand { get; }
 
-    /// <summary>获取打开工作流命令。</summary>
+    /// <summary>从磁盘打开工作流。</summary>
     public ReactiveCommand<RxVoid, RxVoid> OpenCommand { get; }
 
-    /// <summary>获取保存工作流命令。</summary>
+    /// <summary>加载随应用分发的离线示例副本。</summary>
+    public ReactiveCommand<RxVoid, RxVoid> ExampleCommand { get; }
+
+    /// <summary>保存当前文档。</summary>
     public ReactiveCommand<RxVoid, RxVoid> SaveCommand { get; }
 
-    /// <summary>获取另存为工作流命令。</summary>
+    /// <summary>另存工作流。</summary>
     public ReactiveCommand<RxVoid, RxVoid> SaveAsCommand { get; }
 
-    /// <summary>获取撤销最近编辑的命令。</summary>
+    /// <summary>撤销上一次编辑。</summary>
     public ReactiveCommand<RxVoid, RxVoid> UndoCommand { get; }
 
-    /// <summary>获取重做最近撤销编辑的命令。</summary>
+    /// <summary>重新应用已撤销的编辑。</summary>
     public ReactiveCommand<RxVoid, RxVoid> RedoCommand { get; }
 
-    /// <summary>获取当前工作流文件路径。</summary>
-    [Reactive]
-    public partial string? CurrentFilePath { get; private set; }
+    /// <summary>当前文档路径，未命名文档和示例副本为空。</summary>
+    public string? CurrentFilePath => document.CurrentPath;
 
-    /// <summary>
-    /// 当前是否正在执行工作流。
-    /// </summary>
+    /// <summary>当前文件名或工作流名称。</summary>
+    public string DocumentName => document.Name;
+
+    /// <summary>带未保存标记的窗口标题。</summary>
+    public string WindowTitle => $"{(HasChanges ? "* " : string.Empty)}{DocumentName} — {ApplicationName}";
+
+    /// <summary>是否有尚未保存的编辑。</summary>
+    public bool HasChanges => Canvas.CommandHistory.HasChanges;
+
+    /// <summary>当前画布是否为示例副本。</summary>
+    public bool IsExample => document.IsExample;
+
+    /// <summary>是否存在可运行的节点。</summary>
+    [Reactive]
+    public partial bool HasNodes { get; private set; }
+
+    /// <summary>是否正在执行工作流。</summary>
     [Reactive]
     public partial bool IsRunning { get; private set; }
 
-    /// <summary>
-    /// 当前工作流运行状态说明。
-    /// </summary>
+    /// <summary>是否正在进行互斥的文档操作。</summary>
+    [Reactive]
+    public partial bool IsBusy { get; private set; }
+
+    /// <summary>编辑器状态栏提示。</summary>
     [Reactive]
     public partial string StatusMessage { get; private set; } = "就绪。";
 
-    /// <summary>
-    /// 应用插件扫描结果，并刷新使用共享节点目录的界面模板。
-    /// </summary>
-    /// <param name="report">插件扫描报告。</param>
+    /// <summary>结果面板展开时给出后续操作提示，保留文件和插件诊断的显示优先级。</summary>
+    public string StatusBarText => Inspector.IsExpanded && StatusMessage == lastRunStatus
+        ? Inspector.HasError ? "检查节点配置和连线，按 F5 重试。" : "可选中并复制运行结果。"
+        : StatusMessage;
+
+    /// <summary>成功替换文档后请求视图重新定位画布。</summary>
+    public event EventHandler? DocumentReplaced;
+
+    /// <summary>根据当前画布构造领域图，不包含拖动中的临时连线。</summary>
+    public Workflow CreateCurrentWorkflow() => WorkflowCanvasMapper.CreateWorkflow(Canvas);
+
+    /// <summary>通知当前窗口插件加载结果，并同步共享目录中的节点。</summary>
     public void ApplyPluginLoadReport(PluginLoadReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
         Toolbox.Refresh();
-
         foreach (var diagnostic in report.Diagnostics)
         {
-            if (diagnostic.Severity == PluginDiagnosticSeverity.Error)
-            {
-                Trace.TraceError("插件加载诊断：{0}", diagnostic.Message);
-            }
-            else
-            {
-                Trace.TraceWarning("插件加载诊断：{0}", diagnostic.Message);
-            }
+            Trace.WriteLine($"插件加载诊断 {diagnostic.Severity}：{diagnostic.Message}");
         }
 
-        var diagnostics = report.Diagnostics.Count == 0
-            ? string.Empty
-            : $" 诊断：{string.Join("；", report.Diagnostics.Select(diagnostic => diagnostic.Message))}";
-        StatusMessage = report.LoadedPluginCount == 0 && report.Diagnostics.Count == 0
-            ? "插件加载完成：未发现可用插件。"
-            : $"插件加载完成：成功加载 {report.LoadedPluginCount} 个插件、{report.RegisteredDefinitionCount} 个节点。{diagnostics}";
+        if (report.Diagnostics.Count > 0 || report.LoadedPluginCount > 0)
+        {
+            StatusMessage = $"已加载 {report.LoadedPluginCount} 个插件。{string.Join("；", report.Diagnostics.Select(item => item.Message))}";
+        }
     }
 
-    /// <summary>
-    /// 报告插件启动过程中的未预期错误。
-    /// </summary>
-    /// <param name="error">插件加载异常。</param>
+    /// <summary>报告插件启动过程的错误。</summary>
     public void ReportPluginLoadFailure(Exception error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        Trace.TraceError("插件启动加载失败：{0}", error);
-        StatusMessage = $"插件加载失败：{error.Message}";
+        ReportError("插件加载失败", error);
     }
 
-    /// <summary>
-    /// 取消进行中的工作流并释放命令资源。
-    /// </summary>
+    /// <summary>在关闭窗口前处理未保存编辑和临时密钥。无法安全关闭时返回 false。</summary>
+    public async Task<bool> TryCloseAsync()
+    {
+        if (IsRunning || IsBusy)
+        {
+            StatusMessage = IsRunning ? "请先停止当前运行，再关闭窗口。" : "请等待文件操作完成。";
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            return await FinishEditsAsync() && await document.CanLeaveAsync();
+        }
+        catch (Exception error)
+        {
+            ReportError("关闭前保存失败", error);
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         if (isDisposed)
@@ -289,293 +233,141 @@ public sealed partial class MainWindowViewModel : ReactiveObject, IDisposable
         }
 
         isDisposed = true;
-        runCancellation?.Cancel();
-        runCancellation?.Dispose();
+        Stop();
+        Canvas.Nodes.CollectionChanged -= OnNodesChanged;
+        Canvas.CommandHistory.Changed -= OnHistoryChanged;
+        statusSubscription.Dispose();
         RunCommand.Dispose();
         StopCommand.Dispose();
         NewCommand.Dispose();
         OpenCommand.Dispose();
+        ExampleCommand.Dispose();
         SaveCommand.Dispose();
         SaveAsCommand.Dispose();
         UndoCommand.Dispose();
         RedoCommand.Dispose();
         PropertyPanel.Dispose();
         PerfHud.Dispose();
-        GC.SuppressFinalize(this);
     }
 
     private async Task RunAsync()
     {
-        ResetNodeStates();
-        IsRunning = true;
-        StatusMessage = legacyWorkflowRunner is null
-            ? "正在运行工作流…"
-            : "正在运行示例工作流…";
-        runCancellation = new CancellationTokenSource();
-        var synchronizationContext = SynchronizationContext.Current;
-        var progress = new CallbackProgress<NodeExecutionEvent>(executionEvent =>
-            DispatchProgress(synchronizationContext, executionEvent));
+        if (IsBusy || IsRunning || !HasNodes)
+        {
+            return;
+        }
 
+        using var cancellation = new CancellationTokenSource();
+        runCancellation = cancellation;
+        IsRunning = true;
+        StatusMessage = "正在运行工作流…";
         try
         {
-            if (legacyWorkflowRunner is not null)
+            if (await FinishEditsAsync())
             {
-                await legacyWorkflowRunner.RunAsync(progress, runCancellation.Token);
+                lastRunStatus = await Inspector.RunAsync(Canvas, runner, cancellation.Token);
+                StatusMessage = lastRunStatus;
             }
-            else
-            {
-                await workflowRunner!.RunAsync(CreateCurrentWorkflow(), progress, runCancellation.Token);
-            }
-
-            StatusMessage = legacyWorkflowRunner is null
-                ? "工作流运行完成。"
-                : "示例工作流运行完成。";
-        }
-        catch (OperationCanceledException) when (runCancellation.IsCancellationRequested)
-        {
-            ResetRunningNodes();
-            StatusMessage = "工作流运行已取消。";
-        }
-        catch (WorkflowExecutionException error)
-        {
-            ApplyNodeEvent(new NodeExecutionEvent(error.NodeId, NodeExecutionStatus.Failed, error.InnerException));
-            ResetRunningNodes();
-            StatusMessage = $"运行失败：{error.InnerException?.Message ?? error.Message}";
-            Trace.TraceError("工作流运行失败：{0}", error);
-        }
-        catch (Exception error)
-        {
-            ResetRunningNodes(NodeExecutionVisualState.Failed);
-            StatusMessage = $"运行失败：{error.Message}";
-            Trace.TraceError("工作流运行失败：{0}", error);
         }
         finally
         {
-            runCancellation.Dispose();
             runCancellation = null;
             IsRunning = false;
         }
     }
 
-    private void Stop()
-    {
-        runCancellation?.Cancel();
-    }
+    private void Stop() => runCancellation?.Cancel();
 
-    private async Task NewAsync()
+    private async Task ReplaceAsync(DocumentAction action)
     {
-        await PropertyPanel.CleanupUnsavedSessionSecretsAsync();
-        Canvas.ReplaceContents([], []);
-        commandHistory.Clear();
-        currentDocument = null;
-        CurrentFilePath = null;
-        StatusMessage = "已新建工作流。";
-    }
+        if (IsBusy || IsRunning)
+        {
+            return;
+        }
 
-    private async Task OpenAsync()
-    {
+        IsBusy = true;
         try
         {
-            var result = await workflowFileService.OpenAsync();
-            if (result is null)
+            if (!await FinishEditsAsync() || !await document.ReplaceAsync(action, CancellationToken.None))
             {
                 return;
             }
 
-            var candidate = CreateCanvasState(result.Document);
-            await PropertyPanel.CleanupUnsavedSessionSecretsAsync();
-            Canvas.ReplaceContents(candidate.Nodes, candidate.Edges);
-
-            // 旧文档的撤销项引用已离开画布的节点，切换文档时必须丢弃。
-            commandHistory.Clear();
-            currentDocument = result.Document;
-            CurrentFilePath = result.Path;
-            StatusMessage = $"已打开 {Path.GetFileName(result.Path)}。";
+            Inspector.Reset();
+            StatusMessage = action switch
+            {
+                DocumentAction.New => "已新建工作流。",
+                DocumentAction.Example => "示例已就绪，点击运行即可查看输出。",
+                _ => $"已打开 {DocumentName}。",
+            };
+            DocumentReplaced?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception error)
         {
-            StatusMessage = $"打开失败：{error.Message}";
-            Trace.TraceError("工作流打开失败：{0}", error);
+            ReportError("打开失败", error);
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
     private async Task SaveAsync(bool saveAs)
     {
-        var document = BuildDocument();
-        var path = await workflowFileService.SaveAsync(document, CurrentFilePath, saveAs);
-        if (path is null)
+        if (IsBusy || IsRunning)
         {
             return;
         }
 
-        PropertyPanel.MarkSessionSecretsPersisted();
-        currentDocument = document;
-        CurrentFilePath = path;
-        StatusMessage = $"已保存 {Path.GetFileName(path)}。";
-    }
-
-    /// <summary>
-    /// 将当前画布的真实节点和连线构建为 Core 工作流。
-    /// </summary>
-    /// <returns>当前画布工作流。</returns>
-    public Workflow CreateCurrentWorkflow()
-    {
-        var workflow = new Workflow();
-        foreach (var node in Canvas.Nodes)
+        IsBusy = true;
+        try
         {
-            workflow.AddNode(node.Node);
+            if (await FinishEditsAsync() && await document.SaveAsync(saveAs))
+            {
+                StatusMessage = HasChanges ? "已保存快照，仍有新的修改。" : $"已保存 {DocumentName}。";
+            }
         }
-
-        foreach (var edge in Canvas.Edges.Where(edge => edge.Target is not null))
+        catch (Exception error)
         {
-            workflow.AddEdge(new WorkflowEdge(
-                edge.Id,
-                edge.Source.Node.Id,
-                edge.Source.Id,
-                edge.Target!.Node.Id,
-                edge.Target.Id));
+            ReportError("保存失败", error);
         }
-
-        return workflow;
-    }
-
-    private (IReadOnlyList<NodeViewModel> Nodes, IReadOnlyList<EdgeViewModel> Edges) CreateCanvasState(
-        WorkflowDocument document)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        var workflow = WorkflowSerializer.CreateWorkflow(document, nodeRegistry);
-        var modelsById = workflow.Nodes.ToDictionary(node => node.Id);
-        var viewModelsById = new Dictionary<Guid, NodeViewModel>();
-
-        foreach (var nodeDocument in document.Nodes)
+        finally
         {
-            var model = modelsById[nodeDocument.Id];
-            var definition = nodeRegistry.GetDefinition(nodeDocument.TypeId);
-            viewModelsById.Add(
-                nodeDocument.Id,
-                new NodeViewModel(model, definition, nodeDocument.Position.X, nodeDocument.Position.Y));
-        }
-
-        var edges = new List<EdgeViewModel>(document.Edges.Count);
-        foreach (var edge in document.Edges)
-        {
-            var source = viewModelsById[edge.SourceNodeId].Outputs.Single(port => port.Id == edge.SourcePortId);
-            var target = viewModelsById[edge.TargetNodeId].Inputs.Single(port => port.Id == edge.TargetPortId);
-            edges.Add(new EdgeViewModel(edge.Id, source, target));
-        }
-
-        return (viewModelsById.Values.ToArray(), edges);
-    }
-
-    private WorkflowDocument BuildDocument()
-    {
-        var nodes = Canvas.Nodes.Select(node => new WorkflowNodeDocument(
-            node.Id,
-            node.TypeId,
-            new WorkflowNodePosition(node.Position.X, node.Position.Y),
-            JsonSerializer.SerializeToElement(
-                node.Config,
-                node.Config.GetType(),
-                WorkflowJsonSerializerOptions.Default))).ToArray();
-        var edges = Canvas.Edges.Where(edge => edge.Target is not null).Select(edge => new WorkflowEdgeDocument(
-            edge.Id,
-            edge.Source.Node.Id,
-            edge.Source.Id,
-            edge.Target!.Node.Id,
-            edge.Target.Id)).ToArray();
-        var metadata = currentDocument?.Metadata
-            ?? new WorkflowMetadata("未命名工作流", DateTimeOffset.UtcNow, "0.1.0");
-        return new WorkflowDocument(metadata, nodes, edges);
-    }
-
-    private void SeedLegacyCanvas()
-    {
-        var csvNode = new NodeViewModel(
-            Guid.Parse("11111111-1111-1111-1111-111111111111"),
-            "core.datasource.csv",
-            "CSV 读取",
-            96,
-            80);
-        csvNode.Outputs.Add(new PortViewModel(
-            csvNode,
-            "rows",
-            "rows",
-            PortDirection.Output,
-            typeof(IEnumerable<Dictionary<string, string>>),
-            0));
-        Canvas.Nodes.Add(csvNode);
-
-        var consoleNode = new NodeViewModel(
-            Guid.Parse("22222222-2222-2222-2222-222222222222"),
-            "core.sink.console",
-            "控制台输出",
-            420,
-            120);
-        consoleNode.Inputs.Add(new PortViewModel(
-            consoleNode,
-            "value",
-            "value",
-            PortDirection.Input,
-            typeof(object),
-            0));
-        Canvas.Nodes.Add(consoleNode);
-    }
-
-    private void DispatchProgress(SynchronizationContext? synchronizationContext, NodeExecutionEvent executionEvent)
-    {
-        if (synchronizationContext is null || ReferenceEquals(SynchronizationContext.Current, synchronizationContext))
-        {
-            ApplyNodeEvent(executionEvent);
-            return;
-        }
-
-        synchronizationContext.Post(static state =>
-        {
-            var payload = (ProgressPayload)state!;
-            payload.ViewModel.ApplyNodeEvent(payload.ExecutionEvent);
-        }, new ProgressPayload(this, executionEvent));
-    }
-
-    private void ApplyNodeEvent(NodeExecutionEvent executionEvent)
-    {
-        var node = Canvas.Nodes.FirstOrDefault(candidate => candidate.Id == executionEvent.NodeId);
-        if (node is null)
-        {
-            return;
-        }
-
-        node.ExecutionState = executionEvent.Status switch
-        {
-            NodeExecutionStatus.Running => NodeExecutionVisualState.Running,
-            NodeExecutionStatus.Succeeded => NodeExecutionVisualState.Success,
-            NodeExecutionStatus.Failed => NodeExecutionVisualState.Failed,
-            _ => NodeExecutionVisualState.Idle,
-        };
-    }
-
-    private void ResetNodeStates()
-    {
-        foreach (var node in Canvas.Nodes)
-        {
-            node.ExecutionState = NodeExecutionVisualState.Idle;
+            IsBusy = false;
         }
     }
 
-    private void ResetRunningNodes(NodeExecutionVisualState state = NodeExecutionVisualState.Idle)
+    private void OnNodesChanged(object? sender, NotifyCollectionChangedEventArgs args) => HasNodes = Canvas.Nodes.Count > 0;
+
+    private async Task<bool> FinishEditsAsync()
     {
-        foreach (var node in Canvas.Nodes.Where(node => node.ExecutionState == NodeExecutionVisualState.Running))
+        if (!PropertyPanel.HasPendingEdits || await PropertyPanel.WaitForEditsAsync())
         {
-            node.ExecutionState = state;
+            return true;
         }
+
+        StatusMessage = PropertyPanel.ErrorMessage ?? "属性编辑尚未完成，请检查后重试。";
+        return false;
     }
 
-    private sealed record ProgressPayload(MainWindowViewModel ViewModel, NodeExecutionEvent ExecutionEvent);
-
-    private sealed class CallbackProgress<T>(Action<T> callback) : IProgress<T>
+    private void OnHistoryChanged(object? sender, EventArgs args)
     {
-        public void Report(T value)
+        var wasStale = Inspector.IsStale;
+        Inspector.UpdateRevision(Canvas.CommandHistory.Revision);
+        if (wasStale != Inspector.IsStale)
         {
-            callback(value);
+            StatusMessage = Inspector.IsStale ? "按 F5 更新运行结果。" : "已恢复到上次运行时的版本。";
         }
+        this.RaisePropertyChanged(nameof(CurrentFilePath));
+        this.RaisePropertyChanged(nameof(DocumentName));
+        this.RaisePropertyChanged(nameof(WindowTitle));
+        this.RaisePropertyChanged(nameof(HasChanges));
+        this.RaisePropertyChanged(nameof(IsExample));
+    }
+
+    private void ReportError(string action, Exception error)
+    {
+        Trace.TraceError("{0}：{1}", action, error);
+        StatusMessage = $"{action}：{error.Message}";
     }
 }

@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionSuffix>preview</VersionSuffix>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\FlowForge.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
@@ -27,11 +30,25 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FlowForge.App.Tests" />
+    <InternalsVisibleTo Include="FlowForge.Desktop.Smoke" />
+    <AvaloniaResource Include="Assets\FlowForge.ico" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\samples\data\stage3-people.csv"
-          Link="samples\data\stage3-people.csv"
-          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\csv-stream.ffw;..\..\samples\csv-to-console.ffw;..\..\samples\csv-summarize-with-llm.ffw;..\..\samples\log-extract-classify.ffw"
+          Link="samples\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\samples\data\orders.csv;..\..\samples\data\stage3-people.csv;..\..\samples\data\csv-summary-prompt.txt;..\..\samples\data\application.log"
+          Link="samples\data\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- 在构建目录保留调试符号，桌面分发包无需携带 Skia、HarfBuzz 等原生 PDB。 -->
+  <Target Name="ExcludeDebugSymbolsFromRelease" AfterTargets="ComputeFilesToPublish" Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -7,6 +7,11 @@ namespace FlowForge.App.Services;
 /// </summary>
 public interface IWorkflowFileService
 {
+    /// <summary>询问用户如何处理未保存的修改。没有交互界面时保留原文档。</summary>
+    /// <param name="name">当前文档名称。</param>
+    /// <returns>用户希望执行的操作。</returns>
+    Task<UnsavedChangesChoice> ConfirmChangesAsync(string name) => Task.FromResult(UnsavedChangesChoice.Cancel);
+
     /// <summary>
     /// 选择并读取一个工作流文档。
     /// </summary>
@@ -27,6 +32,17 @@ public interface IWorkflowFileService
         string? currentPath,
         bool saveAs,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>切换文档或退出前对未保存更改的处理方式。</summary>
+public enum UnsavedChangesChoice
+{
+    /// <summary>保留当前编辑，取消切换。</summary>
+    Cancel,
+    /// <summary>先保存，再继续。</summary>
+    Save,
+    /// <summary>放弃本次编辑。</summary>
+    Discard,
 }
 
 /// <summary>

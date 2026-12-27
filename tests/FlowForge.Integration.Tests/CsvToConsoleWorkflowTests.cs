@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using FlowForge.App.Services;
+using System.Reactive.Threading.Tasks;
+using FlowForge.App.ViewModels;
 using FluentAssertions;
 using FlowForge.Core.Execution;
 using FlowForge.Core.Graph;
@@ -29,8 +30,8 @@ public sealed class CsvToConsoleWorkflowTests
 
         var csvId = nodes[0].GetProperty("id").GetGuid();
         var consoleId = nodes[1].GetProperty("id").GetGuid();
-        csvId.Should().Be(Stage3SampleWorkflowRunner.CsvNodeId);
-        consoleId.Should().Be(Stage3SampleWorkflowRunner.ConsoleNodeId);
+        csvId.Should().Be(Guid.Parse("11111111-1111-1111-1111-111111111111"));
+        consoleId.Should().Be(Guid.Parse("22222222-2222-2222-2222-222222222222"));
         edgeElement.GetProperty("sourceNodeId").GetGuid().Should().Be(csvId);
         edgeElement.GetProperty("sourcePortId").GetString().Should().Be("rows");
         edgeElement.GetProperty("targetNodeId").GetGuid().Should().Be(consoleId);
@@ -70,23 +71,26 @@ public sealed class CsvToConsoleWorkflowTests
     }
 
     [Fact]
-    public async Task RunAsync_Stage3SampleRunner_ExecutesPackagedCsvWorkflowAsync()
+    public async Task ExampleCommand_PackagedCsvWorkflow_StreamsEachRowToDesktopInspector()
     {
-        var csvPath = Path.Combine(AppContext.BaseDirectory, "samples", "data", "stage3-people.csv");
-        using var writer = new StringWriter();
-        var runner = new Stage3SampleWorkflowRunner(new WorkflowScheduler(), writer, csvPath);
-        var progress = new RecordingProgress();
+        using var editor = new MainWindowViewModel();
+        await editor.ExampleCommand.Execute().ToTask();
 
-        await runner.RunAsync(progress, CancellationToken.None);
+        editor.IsExample.Should().BeTrue();
+        editor.CurrentFilePath.Should().BeNull();
+        editor.HasChanges.Should().BeFalse();
+        editor.Canvas.Nodes.Should().HaveCount(3);
+        editor.Canvas.Edges.Should().HaveCount(2);
+        await editor.RunCommand.Execute().ToTask();
 
-        writer.ToString().Should().Contain("\"name\":\"Alice\"");
-        writer.ToString().Should().Contain("\"city\":\"上海\"");
-        progress.Events.Where(executionEvent => executionEvent.Status == NodeExecutionStatus.Succeeded)
-            .Select(executionEvent => executionEvent.NodeId)
-            .Should().BeEquivalentTo([
-                Stage3SampleWorkflowRunner.CsvNodeId,
-                Stage3SampleWorkflowRunner.ConsoleNodeId,
-            ]);
+        editor.Inspector.Result.Should().Be("运行成功");
+        editor.Inspector.Metrics.Should().Contain("3/3");
+        var rows = editor.Inspector.Output.Split(Environment.NewLine).Select(row => JsonElement.Parse(row)).ToArray();
+        rows.Select(row => row.GetProperty("订单").GetString()).Should().Equal("FF-1041", "FF-1042", "FF-1043");
+        rows.Select(row => row.GetProperty("城市").GetString()).Should().Equal("杭州", "宁波", "上海");
+        editor.Canvas.Nodes.Should().OnlyContain(node => node.ExecutionState == NodeExecutionVisualState.Success);
+        editor.Canvas.Nodes.Should().OnlyContain(node => node.ElapsedText.EndsWith("ms", StringComparison.Ordinal));
+        editor.HasChanges.Should().BeFalse();
     }
 
     private sealed class RecordingProgress : IProgress<NodeExecutionEvent>

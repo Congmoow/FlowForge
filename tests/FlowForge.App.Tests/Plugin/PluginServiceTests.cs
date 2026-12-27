@@ -12,6 +12,15 @@ namespace FlowForge.App.Tests.Plugin;
 public sealed class PluginServiceTests
 {
     [Fact]
+    public void ReportPluginLoadFailure_ScanFails_ShowsDiagnosticAndKeepsBuiltInTemplates()
+    {
+        using var editor = new MainWindowViewModel();
+        editor.ReportPluginLoadFailure(new IOException("插件目录无法访问"));
+        editor.StatusMessage.Should().Contain("插件目录无法访问");
+        editor.Toolbox.Templates.Should().Contain(template => template.TypeId == "core.datasource.csv");
+    }
+
+    [Fact]
     public async Task LoadAsync_WhenDirectoryDoesNotExist_ReturnsEmptyReport()
     {
         using var directory = new TemporaryDirectory();
