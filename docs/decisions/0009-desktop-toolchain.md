@@ -1,6 +1,6 @@
 # ADR-0009: 升级桌面工具链并统一依赖版本
 
-**Status**: Proposed
+**Status**: Accepted
 **Date**: 2026-12-27
 
 ## Context
@@ -12,7 +12,7 @@ v0.1.0 的九个项目分别声明目标框架，插件测试还会在源码中�
 - 以微软稳定版索引和 NuGet 稳定包为准，使用 [.NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)、[Avalonia 12](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes) 和 ReactiveUI 28。更新 ADR-0001 与 ADR-0002 的版本约束，保留原有框架选择。
 - 在 `global.json`、`Directory.Build.props` 和 `Directory.Packages.props` 分别维护 SDK、目标框架与 NuGet 包版本。CI 和发布流程使用相同的 SDK 系列。插件测试应从本次构建输出加载夹具。
 - 遵循 [ReactiveUI 迁移指南](https://reactiveui.net/documentation/upgrading/fody-to-sourcegenerators/)，将 Fody 的 IL 织入替换为编译期源码生成，保留 `[Reactive]`、属性对外访问权限与通知语义。
-- 测试迁移到 xUnit v3 系列，保留跨平台 `dotnet test`、Windows Cobertura 统计与独立的 Core、ViewModel 覆盖率门禁。
+- 测试使用 [xunit.v3.mtp-off](https://www.nuget.org/packages/xunit.v3.mtp-off/4.0.4) 与 VSTest 适配器，保留跨平台 `dotnet test`、Windows Cobertura 统计与独立的 Core、ViewModel 覆盖率门禁。Avalonia 生成模板的内部类型名含 XML 非法字符，统计时仅排除 `.axaml`，保留手写的 `.axaml.cs` 和其他 C# 文件。
 
 ## Consequences
 
