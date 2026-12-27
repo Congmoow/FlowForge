@@ -32,19 +32,16 @@ New-Item -ItemType Directory -Path $resolvedOutputRoot -Force | Out-Null;
 
 Push-Location $repoRoot;
 try {
-    dotnet restore FlowForge.sln --runtime $RuntimeIdentifier;
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet restore 失败，RID=$RuntimeIdentifier"
-    }
-
-    dotnet publish src/FlowForge.App/FlowForge.App.csproj --configuration Release --runtime $RuntimeIdentifier --self-contained true --no-restore -p:Version=$normalizedVersion --output $publishRoot;
+    # Windows 预编译可减少首个窗口打开前的 JIT 开销。让 publish 按目标平台还原运行时包。
+    $readyToRun = $RuntimeIdentifier -eq "win-x64"
+    dotnet publish src/FlowForge.App/FlowForge.App.csproj --configuration Release --runtime $RuntimeIdentifier --self-contained true -p:PublishReadyToRun=$readyToRun -p:Version=$normalizedVersion --output $publishRoot;
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish 失败，RID=$RuntimeIdentifier"
     }
 
-    Copy-Item -LiteralPath README.md -Destination (Join-Path $stagingRoot "README.md");
+    Copy-Item -LiteralPath docs/releases/package-readme.md -Destination (Join-Path $stagingRoot "README.md");
     Copy-Item -LiteralPath CHANGELOG.md -Destination (Join-Path $stagingRoot "CHANGELOG.md");
-    Copy-Item -LiteralPath samples -Destination (Join-Path $stagingRoot "samples") -Recurse;
+    Copy-Item -LiteralPath (Join-Path $publishRoot "samples") -Destination (Join-Path $stagingRoot "samples") -Recurse;
 
     if ($RuntimeIdentifier -eq "win-x64") {
         $archivePath += ".zip";
