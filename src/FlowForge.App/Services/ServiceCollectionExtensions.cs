@@ -30,7 +30,6 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<NodeRegistry>(),
             Path.Combine(AppContext.BaseDirectory, "plugins")));
         services.AddSingleton<IWorkflowRunner, WorkflowRunner>();
-        services.AddSingleton<IStage3WorkflowRunner, Stage3SampleWorkflowRunner>();
         services.AddSingleton<IWorkflowFileService, AvaloniaWorkflowFileService>();
         services.AddSingleton<MainWindowViewModel>(provider => new MainWindowViewModel(
             provider.GetRequiredService<IWorkflowRunner>(),

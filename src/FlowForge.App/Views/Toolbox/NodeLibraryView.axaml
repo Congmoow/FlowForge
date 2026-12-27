@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:FlowForge.App.Controls"
+             xmlns:vm="using:FlowForge.App.ViewModels"
+             x:Class="FlowForge.App.Views.Toolbox.NodeLibraryView"
+             x:DataType="vm:ToolboxViewModel">
+    <UserControl.Styles>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.template">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover Border.template">
+            <Setter Property="Background" Value="#F0F4F7" />
+        </Style>
+        <Style Selector="ListBoxItem:selected Border.template">
+            <Setter Property="Background" Value="{StaticResource SoftAccent}" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover Path.handle">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Path.handle">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Classes="section" Text="节点库" Margin="18,18,16,13" />
+        <TextBox Grid.Row="1" Margin="14,0,14,0" x:Name="SearchBox"
+                 Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="搜索节点"
+                 AutomationProperties.Name="搜索节点" KeyDown="SearchKeyDown">
+            <TextBox.InnerLeftContent>
+                <Path Classes="glyph" Width="14" Height="14" Margin="9,0,5,0"
+                      Data="M8,1 A7,7 0 1 1 7.99,1 M13,13 L18,18" />
+            </TextBox.InnerLeftContent>
+        </TextBox>
+        <controls:ToolboxListBox Grid.Row="2" x:Name="NodeTemplates" Margin="8,6,5,4"
+                                 ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}"
+                                 Background="Transparent" BorderThickness="0" Padding="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 DoubleTapped="TemplateDoubleTapped" KeyDown="TemplateKeyDown">
+            <controls:ToolboxListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:NodeTemplateViewModel">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Category}" IsVisible="{Binding StartsGroup}"
+                                   Margin="10,10,0,5" Foreground="#617486"
+                                   FontSize="11" FontWeight="SemiBold" />
+                        <Border Classes="template" CornerRadius="7" Padding="9,5" Margin="0,1,3,1"
+                                ToolTip.Tip="{Binding TypeId}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <controls:NodeGlyph TypeId="{Binding TypeId}" Width="28" Height="28" />
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center"
+                                           Margin="10,0,4,0" TextTrimming="CharacterEllipsis" />
+                                <Path Grid.Column="2" Classes="glyph handle" Stroke="#9AABB8"
+                                      StrokeThickness="2.4" Width="9" Height="14"
+                                      Data="M2 1 v0.1 M7 1 v0.1 M2 6 v0.1 M7 6 v0.1 M2 11 v0.1 M7 11 v0.1" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </DataTemplate>
+            </controls:ToolboxListBox.ItemTemplate>
+        </controls:ToolboxListBox>
+        <TextBlock Grid.Row="2" Classes="muted" IsVisible="{Binding NoMatches}" Text="没有匹配的节点"
+                   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,28" />
+        <TextBlock Grid.Row="3" Classes="muted" Text="拖到画布，或双击添加" Margin="18,10,0,14" />
+    </Grid>
+</UserControl>

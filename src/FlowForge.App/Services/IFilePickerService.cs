@@ -14,4 +14,8 @@ public interface IFilePickerService
     Task<string?> PickFileAsync(
         string? currentPath,
         CancellationToken cancellationToken = default);
+
+    /// <summary>选择用于输出的文件路径，允许指定尚不存在的文件。</summary>
+    Task<string?> PickOutputFileAsync(string? currentPath, CancellationToken cancellationToken = default) =>
+        PickFileAsync(currentPath, cancellationToken);
 }

@@ -8,6 +8,8 @@ using FlowForge.App.Diagnostics;
 using FlowForge.App.Services;
 using FlowForge.App.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using ReactiveUI;
+using ReactiveUI.Primitives.Concurrency;
 
 namespace FlowForge.App;
 
@@ -27,6 +29,9 @@ public partial class App : Application
     /// <inheritdoc />
     public override void OnFrameworkInitializationCompleted()
     {
+        // ReactiveUI 28 默认使用通用调度器。命令完成和可用状态必须回到 Avalonia 线程。
+        RxSchedulers.MainThreadScheduler = new SynchronizationContextSequencer(
+            SynchronizationContext.Current ?? new AvaloniaSynchronizationContext());
         var services = new ServiceCollection();
         services.AddFlowForgeApp();
         serviceProvider = services.BuildServiceProvider();
@@ -44,7 +49,8 @@ public partial class App : Application
             try
             {
                 var args = desktop.Args ?? Array.Empty<string>();
-                if (StartupProbeOptions.TryParse(args, out var startupOptions))
+                var startupProbe = StartupProbeOptions.TryParse(args, out var startupOptions);
+                if (startupProbe)
                 {
                     var outputPath = startupOptions.OutputPath
                         ?? Path.Combine("artifacts", "perf", "startup.json");
@@ -71,6 +77,10 @@ public partial class App : Application
                     };
                     desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                     desktop.MainWindow.Opened += (_, _) => StartPerfRun(desktop, desktop.MainWindow, options);
+                }
+                else if (!startupProbe && desktop.MainWindow.DataContext is MainWindowViewModel editor)
+                {
+                    desktop.MainWindow.Opened += (_, _) => ((System.Windows.Input.ICommand)editor.ExampleCommand).Execute(null);
                 }
             }
             catch (Exception error)
@@ -177,7 +187,7 @@ public partial class App : Application
                 viewModel.PerfHud.Start(runOptions);
             }
 
-            var scenario = StressScenarioGenerator.Create(options.NodeCount, options.Seed);
+            var scenario = StressScenarioGenerator.Create(viewModel.Canvas, options.NodeCount, options.Seed);
             var result = await PerfScenarioRunner.RunAsync(
                 mainWindow.CanvasControl,
                 scenario,
@@ -188,12 +198,13 @@ public partial class App : Application
             if (!string.IsNullOrWhiteSpace(options.ScreenshotPath))
             {
                 mainWindow.CanvasControl.Viewport.Reset();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
                 PerfScreenshotExporter.Save(window, options.ScreenshotPath);
             }
             Trace.WriteLine(
                 $"性能采样完成：节点={result.NodeCount}，平均 FPS={result.AverageFramesPerSecond:F2}，" +
                 $"峰值内存={result.PeakWorkingSetBytes} bytes，样本={result.Samples.Count}。");
-            desktop.TryShutdown(0);
+            desktop.TryShutdown(result.Passed ? 0 : 1);
         }
         catch (Exception error)
         {

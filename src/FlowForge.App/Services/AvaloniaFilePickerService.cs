@@ -19,8 +19,21 @@ public sealed class AvaloniaFilePickerService : IFilePickerService
             AllowMultiple = false,
             Title = "选择文件",
         });
+        using var file = files.Count == 0 ? null : files[0];
         cancellationToken.ThrowIfCancellationRequested();
-        return files.Count == 0 ? null : files[0].Path.LocalPath;
+        return file?.TryGetLocalPath();
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> PickOutputFileAsync(string? currentPath, CancellationToken cancellationToken = default)
+    {
+        using var file = await GetStorageProvider().SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "选择输出文件",
+            SuggestedFileName = string.IsNullOrWhiteSpace(currentPath) ? "output.txt" : Path.GetFileName(currentPath),
+        });
+        cancellationToken.ThrowIfCancellationRequested();
+        return file?.TryGetLocalPath();
     }
 
     private static IStorageProvider GetStorageProvider()

@@ -7,6 +7,22 @@ namespace FlowForge.App.Tests.Performance;
 
 public sealed class PerfHudTests
 {
+    [Theory]
+    [InlineData(55, 299999999, 12, true)]
+    [InlineData(54, 240000000, 10, false)]
+    [InlineData(60, 300000000, 8, false)]
+    [InlineData(0, 240000000, 0, false)]
+    [InlineData(80, 270000000, 0, false)]
+    public void Passed_ThousandNodes_RequiresRenderEvidenceAndBothBudgets(int frames, long memory, long operations, bool expected)
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var sample = new PerfSample(1000, 1, now, TimeSpan.FromSeconds(1), frames, frames, memory, operations);
+        var result = new PerfRunResult(1000, 1, now, TimeSpan.Zero, TimeSpan.FromSeconds(1), [sample]);
+
+        result.Passed.Should().Be(expected);
+        result.IntervalsWithoutFrames.Should().Be(frames == 0 ? 1 : 0);
+    }
+
     [Fact]
     public void FromSamplingOptions_PreservesFixedSamplingSchedule()
     {

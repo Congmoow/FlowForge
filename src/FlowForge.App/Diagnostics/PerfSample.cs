@@ -91,6 +91,13 @@ public sealed record PerfRunResult(
         ? 0
         : Samples.Max(sample => sample.WorkingSetBytes);
 
+    /// <summary>没有任何画布绘制的时间段。保留原始样本，避免将后台暂停误判为有效采样。</summary>
+    public int IntervalsWithoutFrames => Samples.Count(sample => sample.RenderedFrames == 0);
+
+    /// <summary>每个采样区间都有实际绘制，且千节点场景满足 ADR-0006 的帧率和内存预算。</summary>
+    public bool Passed => Samples.Count > 0 && IntervalsWithoutFrames == 0 && TotalRenderedSceneOperations > 0 &&
+        (NodeCount != 1000 || (AverageFramesPerSecond >= 55 && PeakWorkingSetBytes < 300_000_000));
+
     /// <summary>
     /// 序列化为供无人值守采样使用的 JSON 文档。
     /// </summary>

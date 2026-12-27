@@ -5,8 +5,22 @@ namespace FlowForge.App.Commands;
 /// </summary>
 public sealed class CommandHistory
 {
-    private readonly Stack<ICommand> _undoStack = new();
-    private readonly Stack<ICommand> _redoStack = new();
+    private readonly Stack<Entry> _undoStack = new();
+    private readonly Stack<Entry> _redoStack = new();
+    private long nextRevision;
+    private long savedRevision;
+
+    // 同一栈深度可能对应不同的撤销分支，只能用编辑版本识别保存点。
+    internal long Revision => _undoStack.TryPeek(out var entry) ? entry.Revision : 0;
+
+    /// <summary>当前编辑版本是否偏离上一次成功写入的版本。</summary>
+    public bool HasChanges => Revision != savedRevision;
+
+    internal void MarkSaved(long revision)
+    {
+        savedRevision = revision;
+        OnChanged();
+    }
 
     /// <summary>
     /// 获取当前是否可以撤销。
@@ -29,7 +43,7 @@ public sealed class CommandHistory
     {
         ArgumentNullException.ThrowIfNull(command);
         command.Execute();
-        _undoStack.Push(command);
+        _undoStack.Push(new Entry(command, ++nextRevision));
         _redoStack.Clear();
         OnChanged();
     }
@@ -45,10 +59,10 @@ public sealed class CommandHistory
             return false;
         }
 
-        var command = _undoStack.Peek();
-        command.Undo();
+        var entry = _undoStack.Peek();
+        entry.Command.Undo();
         _undoStack.Pop();
-        _redoStack.Push(command);
+        _redoStack.Push(entry);
         OnChanged();
         return true;
     }
@@ -64,10 +78,10 @@ public sealed class CommandHistory
             return false;
         }
 
-        var command = _redoStack.Peek();
-        command.Execute();
+        var entry = _redoStack.Peek();
+        entry.Command.Execute();
         _redoStack.Pop();
-        _undoStack.Push(command);
+        _undoStack.Push(entry);
         OnChanged();
         return true;
     }
@@ -79,6 +93,7 @@ public sealed class CommandHistory
     {
         _undoStack.Clear();
         _redoStack.Clear();
+        savedRevision = 0;
         OnChanged();
     }
 
@@ -86,4 +101,6 @@ public sealed class CommandHistory
     {
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private readonly record struct Entry(ICommand Command, long Revision);
 }

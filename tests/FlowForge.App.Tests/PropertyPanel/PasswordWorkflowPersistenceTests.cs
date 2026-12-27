@@ -69,9 +69,11 @@ public sealed class PasswordWorkflowPersistenceTests
                 nameof(OpenAiLlmNodeConfig.ApiKeySecretId),
                 "plain-api-key", TestContext.Current.CancellationToken);
 
-            var action = () => viewModel.SaveCommand.Execute().ToTask();
+            await viewModel.SaveCommand.Execute().ToTask();
 
-            await action.Should().ThrowAsync<IOException>();
+            viewModel.StatusMessage.Should().Contain("保存失败");
+            viewModel.HasChanges.Should().BeTrue();
+            viewModel.CurrentFilePath.Should().BeNull();
             var persisted = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
             persisted.Should().NotContain("plain-api-key");
             JsonElement.Parse(persisted).GetProperty("schemaVersion").GetInt32().Should().Be(1);

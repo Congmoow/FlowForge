@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "name": "订单明细逐行预览",
+    "createdAt": "2026-12-27T10:00:00Z",
+    "flowForgeVersion": "0.2.0-preview"
+  },
+  "nodes": [
+    {
+      "id": "7c49d765-6056-4fbc-a08e-c7b120e0885c",
+      "typeId": "core.datasource.csv",
+      "position": { "x": 40, "y": 120 },
+      "config": { "filePath": "data/orders.csv", "hasHeader": true, "delimiter": ",", "batchSize": 2 }
+    },
+    {
+      "id": "6ba92a11-c228-4c2f-aac2-69d9e2a6f85b",
+      "typeId": "core.transform.foreach",
+      "position": { "x": 340, "y": 204 },
+      "config": {}
+    },
+    {
+      "id": "af3c72b6-65c7-4f6f-8f91-82e656577fad",
+      "typeId": "core.sink.console",
+      "position": { "x": 640, "y": 120 },
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "36308e47-968f-4efc-ac17-e204b156de6f",
+      "sourceNodeId": "7c49d765-6056-4fbc-a08e-c7b120e0885c",
+      "sourcePortId": "rows",
+      "targetNodeId": "6ba92a11-c228-4c2f-aac2-69d9e2a6f85b",
+      "targetPortId": "items"
+    },
+    {
+      "id": "ae77453a-9341-4733-a33d-9623d5983fc4",
+      "sourceNodeId": "6ba92a11-c228-4c2f-aac2-69d9e2a6f85b",
+      "sourcePortId": "item",
+      "targetNodeId": "af3c72b6-65c7-4f6f-8f91-82e656577fad",
+      "targetPortId": "value"
+    }
+  ]
+}

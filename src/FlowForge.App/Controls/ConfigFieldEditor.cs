@@ -2,7 +2,6 @@ using System.Globalization;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Avalonia.Media;
 using FlowForge.App.ViewModels;
 
@@ -85,11 +84,11 @@ public sealed class ConfigFieldEditor : UserControl
             Text = Convert.ToString(field.Value, CultureInfo.InvariantCulture) ?? string.Empty,
             AcceptsReturn = multiline,
             TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
-            MinHeight = multiline ? 84 : 0,
+            MinHeight = multiline ? 84 : 34,
         };
         textBox.LostFocus += (_, _) =>
         {
-            if (!isSynchronizing)
+            if (!isSynchronizing && textBox.Text != ToText(field.Value))
             {
                 _ = field.CommitAsync(textBox.Text);
             }
@@ -123,37 +122,43 @@ public sealed class ConfigFieldEditor : UserControl
     {
         var comboBox = new ComboBox
         {
-            ItemsSource = field.Options,
-            SelectedItem = Convert.ToString(field.Value, CultureInfo.InvariantCulture),
+            ItemsSource = field.PropertyType == typeof(bool) ? new[] { "是", "否" } : field.Options,
+            SelectedItem = SelectedOption(field),
         };
         comboBox.SelectionChanged += (_, _) =>
         {
-            if (!isSynchronizing)
+            if (!isSynchronizing && comboBox.SelectedItem is string option)
             {
-                _ = field.CommitAsync(comboBox.SelectedItem);
+                _ = field.CommitAsync(field.PropertyType == typeof(bool) ? option == "是" : option);
             }
         };
         return comboBox;
     }
 
-    private static StackPanel BuildFilePicker(ConfigFieldViewModel field)
+    private static string SelectedOption(ConfigFieldViewModel field) =>
+        field.Value is bool flag ? (flag ? "是" : "否") : ToText(field.Value);
+
+    private static Grid BuildFilePicker(ConfigFieldViewModel field)
     {
         var textBox = new TextBox
         {
-            Text = Convert.ToString(field.Value, CultureInfo.InvariantCulture) ?? string.Empty,
+            PlaceholderText = "请选择文件",
             IsReadOnly = true,
         };
-        var button = new Button { Content = "选择…", HorizontalAlignment = HorizontalAlignment.Right };
+        SetFilePath(textBox, field);
+        var button = new Button { Content = "选择…", MinHeight = 34 };
         button.Click += async (_, _) => await field.PickFileAsync();
-        return new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children = { textBox, button },
-        };
+        return WithAction(textBox, button);
     }
 
-    private static StackPanel BuildPasswordBox(ConfigFieldViewModel field)
+    private static void SetFilePath(TextBox textBox, ConfigFieldViewModel field)
+    {
+        var path = ToText(field.Value);
+        textBox.Text = Path.GetFileName(path);
+        ToolTip.SetTip(textBox, path);
+    }
+
+    private static Grid BuildPasswordBox(ConfigFieldViewModel field)
     {
         var textBox = new TextBox
         {
@@ -162,20 +167,30 @@ public sealed class ConfigFieldEditor : UserControl
         };
         textBox.LostFocus += async (_, _) =>
         {
-            await field.CommitAsync(textBox.Text);
-            textBox.Clear();
+            if (!string.IsNullOrWhiteSpace(textBox.Text))
+            {
+                var secret = textBox.Text;
+                textBox.Clear();
+                await field.CommitAsync(secret);
+            }
         };
-        var clearButton = new Button { Content = "清除", HorizontalAlignment = HorizontalAlignment.Right };
+        var clearButton = new Button { Content = "清除", MinHeight = 34 };
         clearButton.Click += async (_, _) =>
         {
             await field.ClearSecretAsync();
             textBox.Clear();
         };
-        return new StackPanel
+        return WithAction(textBox, clearButton);
+    }
+
+    private static Grid WithAction(TextBox textBox, Button button)
+    {
+        Grid.SetColumn(button, 1);
+        return new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children = { textBox, clearButton },
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 6,
+            Children = { textBox, button },
         };
     }
 
@@ -214,11 +229,11 @@ public sealed class ConfigFieldEditor : UserControl
                     numeric.Value = ToDecimal(field.Value);
                     break;
                 case ComboBox comboBox:
-                    comboBox.SelectedItem = Convert.ToString(field.Value, CultureInfo.InvariantCulture);
+                    comboBox.SelectedItem = SelectedOption(field);
                     break;
-                case StackPanel { Children.Count: > 0 } filePicker
+                case Grid { Children.Count: > 0 } filePicker
                     when filePicker.Children[0] is TextBox filePath:
-                    filePath.Text = ToText(field.Value);
+                    SetFilePath(filePath, field);
                     break;
             }
         }
