@@ -1,11 +1,5 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text.Json;
 using FlowForge.Core.Abstractions;
 using FlowForge.Core.Nodes.Internal;
-using Polly;
-using Polly.Retry;
-using Polly.Timeout;
 
 namespace FlowForge.Core.Nodes.Llm;
 
@@ -31,11 +25,8 @@ public sealed record OpenAiLlmNodeConfig(
 /// </summary>
 public sealed class OpenAiLlmNode : INode
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private static readonly ResiliencePipeline<HttpResponseMessage> SendPipeline = CreateSendPipeline();
     private OpenAiLlmNodeConfig _config;
-    private readonly ISecretStore _secretStore;
-    private readonly HttpClient _httpClient;
+    private readonly ChatCompletionClient _client;
 
     /// <summary>
     /// 初始化使用新节点标识和默认配置的 OpenAI 聊天补全节点。
@@ -80,8 +71,7 @@ public sealed class OpenAiLlmNode : INode
 
         Id = id;
         _config = config;
-        _secretStore = secretStore;
-        _httpClient = httpClient;
+        _client = new ChatCompletionClient("OpenAI", secretStore, httpClient);
         PromptInput = new NodePort<string>("prompt", "提示词");
         ResponseOutput = new NodePort<string>("response", "回答");
         Inputs = NodePortList.Create(PromptInput);
@@ -139,114 +129,29 @@ public sealed class OpenAiLlmNode : INode
         ArgumentNullException.ThrowIfNull(ctx);
         ct.ThrowIfCancellationRequested();
 
+        var config = _config;
         var prompt = await ctx.ReadAsync(PromptInput, ct).ConfigureAwait(false);
-        var apiKey = await GetApiKeyAsync(ct).ConfigureAwait(false);
-        var endpoint = GetChatCompletionsEndpoint();
-
-        using var response = await SendPipeline.ExecuteAsync(
-            innerCancellationToken => SendChatCompletionAsync(endpoint, prompt ?? string.Empty, apiKey, innerCancellationToken),
+        var content = await _client.CompleteAsync(
+            GetChatCompletionsEndpoint(config.BaseUrl),
+            config.Model,
+            config.Temperature,
+            config.ApiKeySecretId,
+            prompt ?? string.Empty,
             ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        var completion = await response.Content
-            .ReadFromJsonAsync<ChatCompletionResponse>(JsonOptions, ct)
-            .ConfigureAwait(false);
-        var choices = completion?.Choices;
-        var content = choices is { Count: > 0 }
-            ? choices[0].Message?.Content
-            : null;
-
-        if (content is null)
-        {
-            throw new InvalidOperationException("OpenAI 响应不包含可用的回答内容。");
-        }
-
         await ctx.WriteAsync(ResponseOutput, content, ct).ConfigureAwait(false);
     }
 
-    private static ResiliencePipeline<HttpResponseMessage> CreateSendPipeline()
+    private static Uri GetChatCompletionsEndpoint(string baseUrl)
     {
-        var retryOptions = new RetryStrategyOptions<HttpResponseMessage>
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var address)
+            || (address.Scheme != Uri.UriSchemeHttps && address.Scheme != Uri.UriSchemeHttp))
         {
-            MaxRetryAttempts = 2,
-            Delay = TimeSpan.FromMilliseconds(100),
-            BackoffType = DelayBackoffType.Exponential,
-            UseJitter = false,
-            ShouldHandle = new PredicateBuilder<HttpResponseMessage>()
-                .Handle<HttpRequestException>()
-                .HandleResult(static response =>
-                    response.StatusCode == HttpStatusCode.TooManyRequests
-                    || response.StatusCode == HttpStatusCode.RequestTimeout
-                    || (int)response.StatusCode >= 500),
-            OnRetry = static arguments =>
-            {
-                arguments.Outcome.Result?.Dispose();
-                return default;
-            },
-        };
-
-        return new ResiliencePipelineBuilder<HttpResponseMessage>()
-            .AddRetry(retryOptions)
-            .AddTimeout(new TimeoutStrategyOptions
-            {
-                Timeout = TimeSpan.FromSeconds(30),
-            })
-            .Build();
-    }
-
-    private async ValueTask<HttpResponseMessage> SendChatCompletionAsync(
-        Uri endpoint,
-        string prompt,
-        string apiKey,
-        CancellationToken ct)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-        {
-            Content = JsonContent.Create(
-                new ChatCompletionRequest(
-                    _config.Model,
-                    _config.Temperature,
-                    [new ChatMessage("user", prompt)]),
-                options: JsonOptions),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-
-        return await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-    }
-
-    private async ValueTask<string> GetApiKeyAsync(CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(_config.ApiKeySecretId))
-        {
-            throw new SecretStoreException("OpenAI 节点未配置 API Key 密钥引用。");
+            throw new ArgumentException("OpenAI 服务基础地址必须是 HTTP 或 HTTPS 绝对地址。", nameof(baseUrl));
         }
 
-        var apiKey = await _secretStore.GetSecretAsync(_config.ApiKeySecretId, ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(apiKey))
+        return new UriBuilder(address)
         {
-            throw new SecretStoreException("未找到 OpenAI 节点引用的 API Key。");
-        }
-
-        return apiKey;
+            Path = address.AbsolutePath.TrimEnd('/') + "/chat/completions",
+        }.Uri;
     }
-
-    private Uri GetChatCompletionsEndpoint()
-    {
-        if (!Uri.TryCreate(_config.BaseUrl, UriKind.Absolute, out var baseUri))
-        {
-            throw new ArgumentException("OpenAI 服务基础地址必须是绝对 URI。", nameof(Config));
-        }
-
-        return new Uri($"{baseUri.AbsoluteUri.TrimEnd('/')}/chat/completions", UriKind.Absolute);
-    }
-
-    private sealed record ChatCompletionRequest(string Model, double Temperature, IReadOnlyList<ChatMessage> Messages);
-
-    private sealed record ChatMessage(string Role, string Content);
-
-    private sealed record ChatCompletionResponse(IReadOnlyList<ChatCompletionChoice>? Choices);
-
-    private sealed record ChatCompletionChoice(ChatCompletionMessage? Message);
-
-    private sealed record ChatCompletionMessage(string? Content);
 }
