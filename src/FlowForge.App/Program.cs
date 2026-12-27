@@ -22,10 +22,10 @@ internal static class Program
     }
 
     // Avalonia 设计器也会使用此配置入口。
+    // Windows 上的二维画布使用 Skia 软渲染，避免额外的 ANGLE 显存映射与驱动工作集。
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            // Windows 上的二维画布使用 Skia 软渲染，避免额外的 ANGLE 显存映射与驱动工作集。
             .With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] })
             .With(new CompositionOptions { UseRegionDirtyRectClipping = true })
 #if DEBUG
