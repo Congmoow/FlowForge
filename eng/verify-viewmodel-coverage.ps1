@@ -4,7 +4,9 @@
 
     [double] $MinimumPercent = 93.08,
 
-    [double] $MinimumCorePercent = 85.0
+    [double] $MinimumCorePercent = 85.0,
+
+    [int] $ExpectedReports = 0
 )
 
 Set-StrictMode -Version Latest
@@ -25,9 +27,15 @@ if (-not (Test-Path -LiteralPath $CoverageRoot -PathType Container)) {
     throw "覆盖率目录不存在：$CoverageRoot"
 }
 
-$coverageFiles = @(Get-ChildItem -LiteralPath $CoverageRoot -Recurse -Filter 'coverage.cobertura.xml' -File)
+# VSTest 会把同一份报告再复制到 TRX 附件目录。按内容去重后再检查报告数量与行命中。
+$seenReports = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+$coverageFiles = @(Get-ChildItem -LiteralPath $CoverageRoot -Recurse -Filter 'coverage.cobertura.xml' -File |
+    Where-Object { $seenReports.Add((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash) })
 if ($coverageFiles.Count -eq 0) {
     throw "未找到 Cobertura 报告：$CoverageRoot"
+}
+if ($ExpectedReports -gt 0 -and $coverageFiles.Count -ne $ExpectedReports) {
+    throw "期望 $ExpectedReports 份覆盖率报告，实际找到 $($coverageFiles.Count) 份。"
 }
 
 $vmAllLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)

@@ -59,14 +59,21 @@ jobs:
       - name: Windows 覆盖率门禁（ViewModels + Core）
         if: matrix.coverage
         shell: pwsh
-        run: .\eng\verify-viewmodel-coverage.ps1 -CoverageRoot artifacts/coverage -MinimumPercent 93.08 -MinimumCorePercent 85
+        run: .\eng\verify-viewmodel-coverage.ps1 -CoverageRoot artifacts/coverage -MinimumPercent 93.08 -MinimumCorePercent 85 -ExpectedReports 3
+
+      - name: Windows 桌面窗口与离线订单工作流
+        if: matrix.coverage
+        timeout-minutes: 3
+        run: dotnet run --project tests/FlowForge.Desktop.Smoke --configuration Release --no-build -- artifacts/desktop
 
       - name: Windows 上传测试与覆盖率产物
         if: always() && matrix.coverage
         uses: actions/upload-artifact@v7
         with:
           name: test-and-coverage-windows
-          path: artifacts/coverage
+          path: |
+            artifacts/coverage
+            artifacts/desktop
           retention-days: 90
           if-no-files-found: error
 
