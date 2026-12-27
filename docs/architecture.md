@@ -9,14 +9,22 @@ flowchart TB
     subgraph View[View 层]
         MainWindow[MainWindow]
         Canvas[NodeCanvas\n自绘网格、节点、连线]
-        Panels[Toolbox / PropertyPanel]
+        Panels[NodeLibraryView / PropertyPanelView]
     end
 
     subgraph ViewModel[ViewModel 层]
         MainVM[MainWindowViewModel]
         CanvasVM[CanvasViewModel]
+        Inspector[RunInspectorViewModel]
         NodeVM[NodeViewModel / EdgeViewModel / PortViewModel]
         Commands[命令、撤销与重做]
+    end
+
+    subgraph Application[应用服务]
+        Documents[WorkflowDocumentSession]
+        Mapper[WorkflowCanvasMapper]
+        Runner[WorkflowRunner]
+        Output[RunProgress / RunOutputWriter]
     end
 
     subgraph Core[Core 层]
@@ -38,12 +46,19 @@ flowchart TB
     Canvas --> CanvasVM
     Panels --> MainVM
     MainVM --> CanvasVM
+    MainVM --> Documents
+    MainVM --> Inspector
+    Documents --> Mapper
+    Documents --> Serialization
+    Inspector --> Mapper
+    Inspector --> Runner
+    Output --> Inspector
+    Runner --> Execution
+    Execution --> Output
+    Mapper --> Graph
     CanvasVM --> NodeVM
     Commands --> CanvasVM
-    CanvasVM --> Graph
     NodeVM --> Graph
-    Graph --> Execution
-    Graph --> Serialization
     Registry --> Nodes
     Plugin --> Registry
     Serialization --> Files
@@ -53,22 +68,38 @@ flowchart TB
 
 ### View 层
 
-`MainWindow` 组合三栏布局。`NodeCanvas` 继承 Avalonia `Control`，负责网格背景、world/view 坐标变换、节点和贝塞尔边绘制，以及指针拖拽和端口连线手势。节点和连线的可见对象由 retained operation 承载；视口剔除在进入场景前完成。
+`MainWindow` 组合节点库、画布、运行结果与属性面板。窗口标题只在系统标题栏显示。`NodeCanvas` 继承 Avalonia `Panel`，自身以透明背景接收指针，背景层绘制点阵与草稿连线，场景层承载当前可见节点和连线。节点位置存为世界坐标。拖动时先在视口坐标中求差，再按比例转换一次，平移和缩放都不会改变保存位置。
+
+整份文档替换时，节点与连线集合各发送一次 `Reset`。视口移动时复用变换矩阵和可见对象集合，只有进入、离开视口或位置改变的对象需要调整布局。开发者 HUD 的 FPS 统计来自背景层 `Render` 调用，不能直接解释为显示器实际呈现帧率。
 
 View 不直接创建 Core 节点，也不直接写 `.ffw`。交互通过绑定命令和 ViewModel 暴露的状态完成，这样 ViewModel 测试不需要 UI 线程。
 
 ### ViewModel 层
 
-- `MainWindowViewModel` 管理文件生命周期、运行/停止、插件诊断和全局状态。
-- `CanvasViewModel` 管理节点、边、选择、视口和工作流编辑操作。
+- `MainWindowViewModel` 协调文件命令、运行和停止，避免文档切换与执行重叠。命令通知由 Avalonia 同步上下文调度。
+- `CanvasViewModel` 管理节点、连线、选择与编辑命令。`CanvasViewport` 单独保存视口。
 - `NodeViewModel`、`PortViewModel`、`EdgeViewModel` 将 Core 节点协议映射到画布可观察状态。
-- `ICommand` 实现增删节点、增删连线、移动、属性修改和批量操作；撤销与重做只改变编辑状态，不改变 Core 执行语义。
+- `CommandHistory` 为每次编辑分配独立版本号。撤销、重做可以回到原保存点，同一深度上的新分支会得到不同版本。
+- `RunInspectorViewModel` 保存最近一次结果、节点耗时和运行版本。画布修改后标示结果已过期，撤销回原版本时重新匹配。
+
+### 应用服务
+
+| 组件 | 职责 | 可验证的边界 |
+| --- | --- | --- |
+| `WorkflowDocumentSession` | 管理路径、示例副本、保存点及放弃修改确认 | 保存取消或失败时保留当前编辑 |
+| `WorkflowCanvasMapper` | 将图与位置映射为文档，为每次执行创建独立的节点实例 | 忽略草稿边，复用 Core 的序列化与端口校验 |
+| `WorkflowFiles` | 解析内置文件节点的相对路径，向同目录临时文件写入 | 先完成写入，再替换目标文件 |
+| `WorkflowRunner` | 在调度前检查内置节点的输入连接和标为必填的配置 | 配置缺失时定位节点，尚未启动其他节点 |
+| `RunProgress` | 对本轮节点按 ID 建立索引，批量派发执行事件 | 结束时处理队列中已有事件，忽略迟到回调 |
+| `RunOutputWriter` | 将控制台节点的完整文本转发至标准输出 | 每次运行最多预览 16,384 个 UTF-16 代码单元，不全局重定向控制台 |
 
 ### Core 层
 
 Core 保持 Avalonia 无关。`Workflow` 负责节点和边的引用校验、端口方向、类型兼容和单输入连接约束；`TopologicalSorter` 使用稳定的 Kahn 算法检测环；`WorkflowScheduler` 为节点建立并行任务，并使用 `ChannelEdgeRouter` 为每条边提供独立数据通道。
 
 `NodeRegistry` 是节点定义的统一入口。Toolbox 创建、`.ffw` 反序列化、属性面板和运行时都使用同一份 `NodeDefinition`，避免“画布能显示但文件不能加载”这类分裂状态。
+
+OpenAI 和 DeepSeek 节点分别定义端口、配置与目标地址。它们共享 `ChatCompletionClient`，每次重试重新创建请求，授权头只属于该请求。非流式响应在单次 30 秒请求超时范围内缓冲，随后提取首个回答。重试仅覆盖 HTTP 请求异常、408、429 及 5xx 响应，最多重试两次。
 
 ## 用户操作与数据流
 
@@ -88,12 +119,16 @@ flowchart LR
     User --> View
     View --> Command
     Command --> VM
-    VM --> Core
+    VM --> Mapper[WorkflowCanvasMapper]
+    Mapper --> Core
     Core --> Persist
     Persist --> Disk
-    VM --> Run
+    Mapper --> Check[WorkflowRunner 预检查]
+    Check --> Run
     Run --> Progress
     Progress --> UI
+    Run --> Writer[RunOutputWriter]
+    Writer --> UI
 ```
 
 编辑流程以 ViewModel 为单一状态入口：例如拖动节点时，画布把指针位移转换成 world 坐标，`CanvasViewModel` 更新节点位置并记录一个移动命令；节点位置变化只刷新相关 retained operation 和关联边。
@@ -106,6 +141,7 @@ flowchart LR
 sequenceDiagram
     actor User as 用户
     participant VM as MainWindowViewModel
+    participant App as RunInspector / WorkflowRunner
     participant Scheduler as WorkflowScheduler
     participant Sorter as TopologicalSorter
     participant Router as ChannelEdgeRouter
@@ -114,7 +150,9 @@ sequenceDiagram
     participant UI as 状态反馈
 
     User->>VM: 点击运行
-    VM->>Scheduler: ExecuteAsync(workflow, progress, ct)
+    VM->>App: 创建执行图和本轮进度队列
+    App->>App: 校验输入连接与必填配置
+    App->>Scheduler: ExecuteAsync(workflow, progress, ct)
     Scheduler->>Sorter: Sort(workflow)
     Sorter-->>Scheduler: 稳定拓扑序
     Scheduler->>Router: 为每条边创建 Channel
@@ -171,6 +209,7 @@ flowchart TD
 
 - Core 单元测试覆盖图校验、拓扑排序、Channel 路由、节点、序列化、迁移和插件加载。
 - App 测试覆盖 ViewModel、画布视口、retained operation、命令和属性面板，并保持无 UI 线程依赖。
-- 集成测试从真实 `.ffw` 文件加载并执行 CSV 工作流。
+- 集成测试从真实 `.ffw` 文件加载并执行 CSV 工作流，包含默认订单示例与三行有序输出。
+- `FlowForge.Desktop.Smoke` 在单独桌面进程中检查标题、命中测试、缩放拖动、投放、连线、重试和未保存确认。Windows CI 单独调用该程序，ViewModel 测试保持无头。
 - 1000 节点 FPS 和 WorkingSet64 只采用真实 Release 窗口采样；无头测试不伪造渲染器指标。
-- Avalonia 11.2.3 的公开 `SceneInvalidated` 是 root 级通知，不能被解释为内部 dirty tracker 的局部区域证明；这一边界记录在 [ADR-0004](decisions/0004-viewport-virtualization.md)。
+- [ADR-0004](decisions/0004-viewport-virtualization.md) 记录了旧版渲染器的证据边界。升级到 Avalonia 12 后仍分别看待对象复用、实际绘制次数和最终呈现。

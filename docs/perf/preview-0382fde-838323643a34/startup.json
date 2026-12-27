@@ -1,0 +1,20 @@
+{
+  "timestamp": "2026-12-27T11:34:13.6604596+00:00",
+  "frameworkInitializationMs": 552.7791,
+  "windowOpenedMs": 725.9793,
+  "budgetMs": 1500,
+  "workingSetBytes": 154370048,
+  "metadata": {
+    "commit": "0382fde-worktree-838323643a34",
+    "windowWidth": 1200,
+    "windowHeight": 760,
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "gpu": "GameViewer Virtual Display Adapter; MuMu Virtual Display Adapter; NVIDIA GeForce RTX 4060 Ti",
+    "operatingSystem": "Microsoft Windows 10.0.22631",
+    "dotnetSdk": "11.0.101",
+    "dotnetRuntime": ".NET 11.0.1",
+    "runtimeIdentifier": "win-x64",
+    "avaloniaVersion": "12.2.2.0"
+  },
+  "passed": true
+}

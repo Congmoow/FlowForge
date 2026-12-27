@@ -1,0 +1,333 @@
+{
+  "nodeCount": 1000,
+  "seed": 20260803,
+  "startedAt": "2026-12-27T11:35:21.8572331+00:00",
+  "warmup": "00:00:05",
+  "duration": "00:00:30",
+  "samples": [
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:27.8791544+00:00",
+      "interval": "00:00:01.0125090",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 203669504,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:28.8782184+00:00",
+      "interval": "00:00:00.9990876",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 204324864,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:29.8710366+00:00",
+      "interval": "00:00:00.9928180",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 204288000,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:30.8815528+00:00",
+      "interval": "00:00:01.0105135",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 204554240,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:31.8735712+00:00",
+      "interval": "00:00:00.9920201",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 204750848,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:32.870088+00:00",
+      "interval": "00:00:00.9965181",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 205451264,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:33.8803313+00:00",
+      "interval": "00:00:01.0102432",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 205742080,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:34.8742203+00:00",
+      "interval": "00:00:00.9938888",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 206041088,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:35.8717013+00:00",
+      "interval": "00:00:00.9974803",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 206290944,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:36.8699264+00:00",
+      "interval": "00:00:00.9982253",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 206561280,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:37.8786905+00:00",
+      "interval": "00:00:01.0087654",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 206884864,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:38.8702459+00:00",
+      "interval": "00:00:00.9915552",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207151104,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:39.8781796+00:00",
+      "interval": "00:00:01.0079335",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207560704,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:40.8707274+00:00",
+      "interval": "00:00:00.9925480",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207769600,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:41.8813418+00:00",
+      "interval": "00:00:01.0106139",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207945728,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:42.8754829+00:00",
+      "interval": "00:00:00.9941414",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 208416768,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:43.8708264+00:00",
+      "interval": "00:00:00.9953427",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 208625664,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:44.8812464+00:00",
+      "interval": "00:00:01.0104204",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 208822272,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:45.8745069+00:00",
+      "interval": "00:00:00.9932614",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 204840960,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:46.873108+00:00",
+      "interval": "00:00:00.9986008",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 205066240,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:47.8685748+00:00",
+      "interval": "00:00:00.9954656",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 211750912,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:48.8791475+00:00",
+      "interval": "00:00:01.0105726",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 211963904,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:49.8770633+00:00",
+      "interval": "00:00:00.9979177",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 212172800,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:50.8674599+00:00",
+      "interval": "00:00:00.9903964",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 212402176,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:51.870262+00:00",
+      "interval": "00:00:01.0028017",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 212635648,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:52.8767694+00:00",
+      "interval": "00:00:01.0065069",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 212914176,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:53.8711144+00:00",
+      "interval": "00:00:00.9943446",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207577088,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:54.8681735+00:00",
+      "interval": "00:00:00.9970601",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207757312,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:55.8762468+00:00",
+      "interval": "00:00:01.0080609",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207769600,
+      "renderedSceneOperations": 0
+    },
+    {
+      "nodeCount": 1000,
+      "seed": 20260803,
+      "timestamp": "2026-12-27T11:35:56.8714641+00:00",
+      "interval": "00:00:00.9952170",
+      "renderedFrames": 0,
+      "framesPerSecond": 0,
+      "workingSetBytes": 207835136,
+      "renderedSceneOperations": 0
+    }
+  ],
+  "metadata": {
+    "commit": "0382fde-worktree-838323643a34",
+    "windowWidth": 1200,
+    "windowHeight": 760,
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "gpu": "GameViewer Virtual Display Adapter; MuMu Virtual Display Adapter; NVIDIA GeForce RTX 4060 Ti",
+    "operatingSystem": "Microsoft Windows 10.0.22631",
+    "dotnetSdk": "11.0.101",
+    "dotnetRuntime": ".NET 11.0.1",
+    "runtimeIdentifier": "win-x64",
+    "avaloniaVersion": "12.2.2.0"
+  },
+  "averageFramesPerSecond": 0,
+  "medianFramesPerSecond": 0,
+  "p95FramesPerSecond": 0,
+  "onePercentLowFramesPerSecond": 0,
+  "minFramesPerSecond": 0,
+  "maxFramesPerSecond": 0,
+  "standardDeviationFramesPerSecond": 0,
+  "totalRenderedSceneOperations": 0,
+  "averageSceneOperationsPerSecond": 0,
+  "peakWorkingSetBytes": 212914176,
+  "intervalsWithoutFrames": 30,
+  "passed": false
+}

@@ -1,0 +1,36 @@
+{
+  "nodeCount": 100,
+  "edgeCount": 99,
+  "seed": 20260803,
+  "timestamp": "2026-12-27T11:34:13.9287809+00:00",
+  "coldLoadMs": 14.2621,
+  "samplesMs": [
+    1.3082,
+    1.1011,
+    1.0676,
+    1.0961,
+    1.1406,
+    1.046,
+    1.0189,
+    0.9918,
+    1.0241,
+    1.0007
+  ],
+  "budgetMs": 200,
+  "metadata": {
+    "commit": "0382fde-worktree-838323643a34",
+    "windowWidth": 0,
+    "windowHeight": 0,
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "gpu": "GameViewer Virtual Display Adapter; MuMu Virtual Display Adapter; NVIDIA GeForce RTX 4060 Ti",
+    "operatingSystem": "Microsoft Windows 10.0.22631",
+    "dotnetSdk": "11.0.101",
+    "dotnetRuntime": ".NET 11.0.1",
+    "runtimeIdentifier": "win-x64",
+    "avaloniaVersion": "12.2.2.0"
+  },
+  "averageLoadMs": 1.0795100000000002,
+  "medianLoadMs": 1.0568,
+  "maxLoadMs": 1.3082,
+  "passed": true
+}

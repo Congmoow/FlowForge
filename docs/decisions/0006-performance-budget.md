@@ -46,3 +46,9 @@ FlowForge 是面向作品集展示的桌面应用。性能目标不能只依靠�
    - 冷启动探针（`--startup-probe`，[`docs/perf/startup-139cbec.json`](../perf/startup-139cbec.json)）：`App.OnFrameworkInitializationCompleted` 耗时 `865.87 ms`，真实 1200×760 窗口 `Opened` 可交互耗时 `1029.78 ms`（预算 `< 1500 ms` 通过，`WorkingSet64` `129,097,728` bytes）。
    - 100 节点 `.ffw` 完整磁盘加载探针（`--load-probe`，[`docs/perf/load-100-139cbec.json`](../perf/load-100-139cbec.json)，100 节点 + 99 条强类型边，含磁盘读取、`WorkflowMigrator`、`NodeRegistry` 构造与边校验）：冷加载 `26.59 ms`，10 次稳态中位数 `3.07 ms`（最大 `3.79 ms`，预算 `< 200 ms` 通过）。
 5. **未验证边界**：LLM 节点本地首次响应延迟与 macOS/Linux 真实 GUI 窗口启动仍未完成真机采样，继续标记为未验证。
+
+## 2026-12-27 预览版的 Windows 渲染取舍
+
+升级到 Avalonia 12 与 .NET 11 后，Windows 默认图形后端的一次千节点预览测试峰值工作集超过 300 MB。视口同步改为复用矩阵与可见 ID 集合，正式连线不再订阅仅草稿需要的端点变化。Windows 采用 Skia 软件渲染，Windows 发布包启用 ReadyToRun，其他平台保持框架默认渲染选择。
+
+在测试机上，软件渲染降低了工作集，也牺牲了一部分峰值吞吐量。该取舍针对当前二维编辑器，需要在高分屏与其他 CPU 上继续复测。采样期间如有完整区间没有绘制、节点和连线操作总数为零，或千节点场景未同时满足两项预算，程序写出原始数据并返回非零退出码。详见[本地预览版记录](../perf/desktop-preview.md)。
