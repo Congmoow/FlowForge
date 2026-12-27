@@ -10,6 +10,9 @@ namespace FlowForge.App.Controls;
 /// </summary>
 public sealed class ToolboxListBox : ListBox
 {
+    /// <inheritdoc />
+    protected override Type StyleKeyOverride => typeof(ListBox);
+
     /// <summary>
     /// 拖拽数据格式。
     /// </summary>

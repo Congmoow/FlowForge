@@ -1,5 +1,5 @@
 using Avalonia;
-using Avalonia.Media;
+using FlowForge.App.Controls;
 using FlowForge.App.ViewModels;
 
 namespace FlowForge.App.Canvas;
@@ -179,10 +179,14 @@ public sealed class RetainedCanvasScene : IDisposable
             CanvasCulling.NodeBounds(node.Position),
             node.Title,
             node.TypeId,
-            ResolveNodeBorderColor(node.ExecutionState),
+            NodeCanvas.ResolveNodeBorderColor(node.ExecutionState),
             node.IsSelected,
             System.Collections.Immutable.ImmutableArray.CreateRange(
-                node.Inputs.Concat(node.Outputs).Select(port => port.AnchorPoint)));
+                node.Inputs.Concat(node.Outputs).Select(port => port.AnchorPoint)),
+            node.Summary,
+            node.ExecutionState,
+            node.ElapsedText,
+            PortSummary(node));
     }
 
     private static bool NodeOperationMatches(NodeDrawOperation operation, NodeViewModel node)
@@ -192,7 +196,9 @@ public sealed class RetainedCanvasScene : IDisposable
             && snapshot.Bounds == CanvasCulling.NodeBounds(node.Position)
             && string.Equals(snapshot.Title, node.Title, StringComparison.Ordinal)
             && string.Equals(snapshot.Body, node.TypeId, StringComparison.Ordinal)
-            && snapshot.BorderColor == ResolveNodeBorderColor(node.ExecutionState)
+            && snapshot.State == node.ExecutionState
+            && snapshot.Summary == node.Summary
+            && snapshot.Elapsed == node.ElapsedText
             && snapshot.IsSelected == node.IsSelected
             && snapshot.PortPoints.SequenceEqual(node.Inputs.Concat(node.Outputs).Select(port => port.AnchorPoint));
     }
@@ -212,14 +218,14 @@ public sealed class RetainedCanvasScene : IDisposable
             && snapshot.IsSelected == edge.IsSelected;
     }
 
-    private static Color ResolveNodeBorderColor(NodeExecutionVisualState state)
+    private static string PortSummary(NodeViewModel node)
     {
-        return state switch
+        return (node.Inputs.FirstOrDefault(), node.Outputs.FirstOrDefault()) switch
         {
-            NodeExecutionVisualState.Running => Color.Parse("#D97706"),
-            NodeExecutionVisualState.Success => Color.Parse("#16A34A"),
-            NodeExecutionVisualState.Failed => Color.Parse("#DC2626"),
-            _ => Color.Parse("#2563EB"),
+            ({ } input, { } output) => $"{input.DisplayName} → {output.DisplayName}",
+            (null, { } output) => $"输出 · {output.DisplayName}",
+            ({ } input, null) => $"输入 · {input.DisplayName}",
+            _ => string.Empty,
         };
     }
 

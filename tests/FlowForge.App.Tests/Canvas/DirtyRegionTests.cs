@@ -31,6 +31,9 @@ public sealed class DirtyRegionTests
 
         operation.TitleText.Should().NotBeNull();
         operation.BodyText.Should().NotBeNull();
+        textFields.Count(field => field.GetValue(operation) is not null).Should().Be(2);
+        operation.StatusText.Should().BeSameAs(operation.StatusText);
+        operation.PortText.Should().BeSameAs(operation.PortText);
         textFields.Select(field => field.GetValue(operation))
             .Should()
             .OnlyContain(value => value != null);

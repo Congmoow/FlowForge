@@ -23,13 +23,15 @@ public static class StressScenarioGenerator
     /// <param name="seed">用于生成坐标和稳定标识的种子。</param>
     /// <returns>包含节点和边的压力场景。</returns>
     public static StressScenario Create(int nodeCount, int seed = PerfSamplingOptions.DefaultSeed)
+        => Create(new CanvasViewModel(), nodeCount, seed);
+
+    internal static StressScenario Create(CanvasViewModel canvas, int nodeCount, int seed)
     {
         if (!SupportedNodeCounts.Contains(nodeCount))
         {
             throw new ArgumentOutOfRangeException(nameof(nodeCount), "节点数量必须是 100、250、500 或 1000。");
         }
 
-        var canvas = new CanvasViewModel();
         var nodes = new NodeViewModel[nodeCount];
         var random = new Random(seed);
         var columns = (int)Math.Ceiling(Math.Sqrt(nodeCount));
@@ -49,7 +51,6 @@ public static class StressScenarioGenerator
             node.Inputs.Add(new PortViewModel(node, "input", "输入", PortDirection.Input, typeof(object), 0));
             node.Outputs.Add(new PortViewModel(node, "output", "输出", PortDirection.Output, typeof(object), 0));
             nodes[index] = node;
-            canvas.Nodes.Add(node);
         }
 
         var edges = new EdgeViewModel[nodeCount - 1];
@@ -59,9 +60,9 @@ public static class StressScenarioGenerator
                 CreateStableId(seed, index, 2),
                 nodes[index].Outputs[0],
                 nodes[index + 1].Inputs[0]);
-            canvas.Edges.Add(edges[index]);
         }
 
+        canvas.ReplaceContents(nodes, edges);
         var worldBounds = CanvasCulling.NodeBounds(nodes[0].Position);
         foreach (var node in nodes.Skip(1))
         {

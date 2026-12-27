@@ -11,4 +11,18 @@ public sealed record NodeTemplateViewModel(
     string TypeId,
     string Title,
     IReadOnlyList<PortTemplateViewModel> Inputs,
-    IReadOnlyList<PortTemplateViewModel> Outputs);
+    IReadOnlyList<PortTemplateViewModel> Outputs)
+{
+    /// <summary>节点在工具箱中的功能分组。</summary>
+    public string Category => TypeId.Split('.').ElementAtOrDefault(1) switch
+    {
+        "datasource" => "数据源",
+        "transform" => "数据处理",
+        "llm" => "大语言模型",
+        "sink" => "输出",
+        _ => "插件",
+    };
+
+    /// <summary>分组首项在过滤后仍应显示分类标题。</summary>
+    public bool StartsGroup { get; init; }
+}

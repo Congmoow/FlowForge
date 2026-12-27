@@ -7,6 +7,28 @@ namespace FlowForge.App.Tests;
 public sealed class CanvasViewModelTests
 {
     [Fact]
+    public void ReplaceContents_ManyNodes_NotifiesOnceAndAbandonsDraft()
+    {
+        var canvas = new CanvasViewModel();
+        var source = new NodeViewModel(Guid.NewGuid(), "source", "源", 0, 0);
+        var port = new PortViewModel(source, "out", "输出", PortDirection.Output, typeof(string), 0);
+        source.Outputs.Add(port);
+        canvas.Nodes.Add(source);
+        canvas.BeginEdgeDragCommand.Execute(new BeginEdgeDragRequest(port, new Point(2, 2)));
+        canvas.DraftEdge.Should().NotBeNull();
+        var notifications = 0;
+        canvas.Nodes.CollectionChanged += (_, _) => notifications++;
+        var replacement = Enumerable.Range(0, 1000).Select(index => new NodeViewModel(Guid.NewGuid(), "type", "节点", index * 2, 0));
+
+        canvas.ReplaceContents(replacement, []);
+
+        notifications.Should().Be(1);
+        canvas.Nodes.Should().HaveCount(1000);
+        canvas.DraftEdge.Should().BeNull();
+        canvas.PreviewTargetPort.Should().BeNull();
+    }
+
+    [Fact]
     public void Constructor_DefaultState_StartsWithEmptyNodeCollection()
     {
         var viewModel = new CanvasViewModel();
@@ -236,6 +258,8 @@ public sealed class CanvasViewModelTests
         viewModel.CompleteEdgeDragCommand.Execute(targetPort);
 
         viewModel.BeginEdgeDragCommand.Execute(new BeginEdgeDragRequest(secondSourcePort, new Point(480, 360)));
+        viewModel.PreviewEdgeTargetCommand.Execute(targetPort);
+        viewModel.ConnectionPreviewState.Should().Be(ConnectionPreviewState.Incompatible);
         viewModel.CompleteEdgeDragCommand.Execute(targetPort);
 
         viewModel.DraftEdge.Should().BeNull();

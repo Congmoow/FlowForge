@@ -1,37 +1,25 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:FlowForge.App.Controls"
              xmlns:vm="using:FlowForge.App.ViewModels"
              x:Class="FlowForge.App.Views.Canvas.NodeView"
              x:DataType="vm:NodeViewModel"
-             Width="220"
-             Height="96">
-    <Border Background="#FFFFFF"
-            BorderBrush="#2563EB"
-            BorderThickness="1.5"
-            CornerRadius="8">
-        <Grid RowDefinitions="32,*">
-            <Border Grid.Row="0"
-                    Background="#EFF6FF"
-                    CornerRadius="8,8,0,0">
-                <TextBlock Text="{Binding Title}"
-                           Margin="16,0"
-                           VerticalAlignment="Center"
-                           FontSize="14"
-                           FontWeight="SemiBold"
-                           Foreground="#1E293B" />
+             Width="220" Height="96">
+    <Border Background="White" BorderBrush="#B8C9D7" BorderThickness="1.2" CornerRadius="12">
+        <Grid RowDefinitions="60,*">
+            <Grid Margin="15,0" ColumnDefinitions="Auto,*">
+                <controls:NodeGlyph Width="33" Height="33" TypeId="{Binding TypeId}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0" Spacing="3">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15"
+                               Foreground="#162839" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#53697B"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+            <Border Grid.Row="1" BorderBrush="#E7EDF2" BorderThickness="0,1,0,0" Padding="15,0">
+                <TextBlock Text="{Binding TypeId}" FontSize="11" Foreground="#53697B"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </Border>
-
-            <StackPanel Grid.Row="1"
-                        Margin="16,10,16,12"
-                        Spacing="6">
-                <TextBlock Text="{Binding TypeId}"
-                           FontSize="11"
-                           Foreground="#64748B"
-                           TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="等待连接"
-                           FontSize="12"
-                           Foreground="#475569" />
-            </StackPanel>
         </Grid>
     </Border>
 </UserControl>
