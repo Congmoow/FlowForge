@@ -206,12 +206,12 @@ public sealed class ChannelEdgeRouterTests
 
         await sourceContext.WriteAsync(sourceOutput, "first", CancellationToken.None);
         var blockedWrite = sourceContext.WriteAsync(sourceOutput, "second", CancellationToken.None).AsTask();
-        await Task.Delay(30);
+        await Task.Delay(30, TestContext.Current.CancellationToken);
 
         blockedWrite.IsCompleted.Should().BeFalse();
 
         (await targetContext.ReadAsync(targetInput, CancellationToken.None)).Should().Be("first");
-        await blockedWrite.WaitAsync(TimeSpan.FromSeconds(1));
+        await blockedWrite.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         (await targetContext.ReadAsync(targetInput, CancellationToken.None)).Should().Be("second");
     }
 

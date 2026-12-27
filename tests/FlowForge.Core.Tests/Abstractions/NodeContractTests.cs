@@ -13,7 +13,7 @@ public sealed class NodeContractTests
 
         port.Id.Should().Be("input");
         port.Name.Should().Be("输入");
-        port.DataType.Should().Be(typeof(string));
+        port.DataType.Should().Be<string>();
     }
 
     [Fact]

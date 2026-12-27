@@ -2,14 +2,14 @@ using System.Collections.ObjectModel;
 using FlowForge.Core.Abstractions;
 using FlowForge.Core.Serialization;
 using ReactiveUI;
-using ReactiveUI.Fody.Helpers;
+using ReactiveUI.SourceGenerators;
 
 namespace FlowForge.App.ViewModels;
 
 /// <summary>
 /// 左侧节点库 ViewModel。
 /// </summary>
-public sealed class ToolboxViewModel : ReactiveObject
+public sealed partial class ToolboxViewModel : ReactiveObject
 {
     /// <summary>
     /// 初始化节点库 ViewModel。
@@ -43,7 +43,7 @@ public sealed class ToolboxViewModel : ReactiveObject
     /// 当前选中的节点模板。
     /// </summary>
     [Reactive]
-    public NodeTemplateViewModel SelectedTemplate { get; set; } = null!;
+    public partial NodeTemplateViewModel SelectedTemplate { get; set; } = null!;
 
     /// <summary>
     /// 从共享节点目录刷新模板，保留仍然存在的当前选择。

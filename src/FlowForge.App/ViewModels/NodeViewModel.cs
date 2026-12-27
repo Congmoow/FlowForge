@@ -2,14 +2,14 @@ using System.Collections.ObjectModel;
 using Avalonia;
 using FlowForge.Core.Abstractions;
 using ReactiveUI;
-using ReactiveUI.Fody.Helpers;
+using ReactiveUI.SourceGenerators;
 
 namespace FlowForge.App.ViewModels;
 
 /// <summary>
 /// 画布节点的 ViewModel，保存节点身份、位置与选中状态。
 /// </summary>
-public sealed class NodeViewModel : ReactiveObject
+public sealed partial class NodeViewModel : ReactiveObject
 {
     /// <summary>
     /// 初始化节点 ViewModel。
@@ -122,19 +122,19 @@ public sealed class NodeViewModel : ReactiveObject
     /// 节点左上角坐标。
     /// </summary>
     [Reactive]
-    public Point Position { get; set; }
+    public partial Point Position { get; set; }
 
     /// <summary>
     /// 节点是否处于选中状态。
     /// </summary>
     [Reactive]
-    public bool IsSelected { get; set; }
+    public partial bool IsSelected { get; set; }
 
     /// <summary>
     /// 节点当前的执行高亮状态。
     /// </summary>
     [Reactive]
-    public NodeExecutionVisualState ExecutionState { get; set; }
+    public partial NodeExecutionVisualState ExecutionState { get; set; }
 
     private sealed class CompatibilityNode(Guid id, string typeId) : INode
     {

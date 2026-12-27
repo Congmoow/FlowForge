@@ -158,7 +158,7 @@ public sealed class ConfigFieldEditor : UserControl
         var textBox = new TextBox
         {
             PasswordChar = '●',
-            Watermark = "输入密钥",
+            PlaceholderText = "输入密钥",
         };
         textBox.LostFocus += async (_, _) =>
         {

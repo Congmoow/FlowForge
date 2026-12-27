@@ -28,7 +28,7 @@ public sealed class WorkflowSchedulerBenchmarkTests
             nameof(WorkflowSchedulerBenchmarks.ExecuteAsync));
 
         method.Should().NotBeNull();
-        method!.ReturnType.Should().Be(typeof(Task));
+        method!.ReturnType.Should().Be<Task>();
         method.GetCustomAttribute<BenchmarkAttribute>().Should().NotBeNull();
     }
 

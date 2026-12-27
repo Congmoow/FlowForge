@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reactive;
 using System.Reactive.Linq;
 using System.Text.Json;
 using FlowForge.App.Commands;
@@ -12,14 +11,15 @@ using FlowForge.Core.Plugin;
 using FlowForge.Core.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using ReactiveUI;
-using ReactiveUI.Fody.Helpers;
+using ReactiveUI.SourceGenerators;
+using RxVoid = ReactiveUI.Primitives.RxVoid;
 
 namespace FlowForge.App.ViewModels;
 
 /// <summary>
 /// 主窗口的根 ViewModel。
 /// </summary>
-public sealed class MainWindowViewModel : ReactiveObject, IDisposable
+public sealed partial class MainWindowViewModel : ReactiveObject, IDisposable
 {
     private readonly IWorkflowRunner? workflowRunner;
     private readonly IStage3WorkflowRunner? legacyWorkflowRunner;
@@ -148,8 +148,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         var historyChanges = Observable.FromEventPattern(
                 handler => commandHistory.Changed += handler,
                 handler => commandHistory.Changed -= handler)
-            .Select(_ => Unit.Default)
-            .StartWith(Unit.Default);
+            .Select(_ => RxVoid.Default)
+            .StartWith(RxVoid.Default);
         UndoCommand = ReactiveCommand.Create(() => { commandHistory.Undo(); }, historyChanges.Select(_ => commandHistory.CanUndo));
         RedoCommand = ReactiveCommand.Create(() => { commandHistory.Redo(); }, historyChanges.Select(_ => commandHistory.CanRedo));
     }
@@ -197,46 +197,46 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     /// <summary>
     /// 获取异步运行预置工作流的命令。
     /// </summary>
-    public ReactiveCommand<Unit, Unit> RunCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RunCommand { get; }
 
     /// <summary>
     /// 获取停止当前工作流的命令。
     /// </summary>
-    public ReactiveCommand<Unit, Unit> StopCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> StopCommand { get; }
 
     /// <summary>获取新建工作流命令。</summary>
-    public ReactiveCommand<Unit, Unit> NewCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> NewCommand { get; }
 
     /// <summary>获取打开工作流命令。</summary>
-    public ReactiveCommand<Unit, Unit> OpenCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> OpenCommand { get; }
 
     /// <summary>获取保存工作流命令。</summary>
-    public ReactiveCommand<Unit, Unit> SaveCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> SaveCommand { get; }
 
     /// <summary>获取另存为工作流命令。</summary>
-    public ReactiveCommand<Unit, Unit> SaveAsCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> SaveAsCommand { get; }
 
     /// <summary>获取撤销最近编辑的命令。</summary>
-    public ReactiveCommand<Unit, Unit> UndoCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> UndoCommand { get; }
 
     /// <summary>获取重做最近撤销编辑的命令。</summary>
-    public ReactiveCommand<Unit, Unit> RedoCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RedoCommand { get; }
 
     /// <summary>获取当前工作流文件路径。</summary>
     [Reactive]
-    public string? CurrentFilePath { get; private set; }
+    public partial string? CurrentFilePath { get; private set; }
 
     /// <summary>
     /// 当前是否正在执行工作流。
     /// </summary>
     [Reactive]
-    public bool IsRunning { get; private set; }
+    public partial bool IsRunning { get; private set; }
 
     /// <summary>
     /// 当前工作流运行状态说明。
     /// </summary>
     [Reactive]
-    public string StatusMessage { get; private set; } = "就绪。";
+    public partial string StatusMessage { get; private set; } = "就绪。";
 
     /// <summary>
     /// 应用插件扫描结果，并刷新使用共享节点目录的界面模板。

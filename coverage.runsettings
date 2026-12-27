@@ -5,6 +5,8 @@
       <DataCollector friendlyName="XPlat Code Coverage">
         <Configuration>
           <Format>cobertura</Format>
+          <!-- Avalonia 12 的 AXAML 模板生成类名含 XML 非法控制字符，保留所有 C# 代码的统计。 -->
+          <ExcludeByFile>**/*.axaml</ExcludeByFile>
           <SingleHit>false</SingleHit>
           <SkipAutoProps>true</SkipAutoProps>
         </Configuration>

@@ -18,7 +18,7 @@ public sealed class CsvToConsoleWorkflowTests
         var workflowPath = Path.Combine(sampleDirectory, "csv-to-console.ffw");
         var csvPath = Path.Combine(sampleDirectory, "data", "stage3-people.csv");
 
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(workflowPath));
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(workflowPath, TestContext.Current.CancellationToken));
         var root = document.RootElement;
         root.GetProperty("schemaVersion").GetInt32().Should().Be(1);
         var nodes = root.GetProperty("nodes").EnumerateArray().ToArray();

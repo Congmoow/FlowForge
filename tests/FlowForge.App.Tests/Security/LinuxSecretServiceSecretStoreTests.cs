@@ -11,7 +11,7 @@ public sealed class LinuxSecretServiceSecretStoreTests
         var runner = new FakeProcessRunner(new ProcessResult(1, string.Empty, string.Empty));
         var store = new LinuxSecretServiceSecretStore(runner);
 
-        var value = await store.GetSecretAsync("deepseek.default");
+        var value = await store.GetSecretAsync("deepseek.default", TestContext.Current.CancellationToken);
 
         value.Should().BeNull();
         runner.Commands.Should().ContainSingle().Which.Should().BeEquivalentTo(new ProcessCommand(
@@ -25,7 +25,7 @@ public sealed class LinuxSecretServiceSecretStoreTests
         var runner = new FakeProcessRunner(new ProcessResult(0, string.Empty, string.Empty));
         var store = new LinuxSecretServiceSecretStore(runner);
 
-        await store.SetSecretAsync("deepseek.default", "sk-deepseek-key");
+        await store.SetSecretAsync("deepseek.default", "sk-deepseek-key", TestContext.Current.CancellationToken);
 
         runner.Commands.Should().ContainSingle().Which.Should().BeEquivalentTo(new ProcessCommand(
             "secret-tool",
@@ -39,7 +39,7 @@ public sealed class LinuxSecretServiceSecretStoreTests
         var runner = new FakeProcessRunner(new ProcessResult(0, string.Empty, string.Empty));
         var store = new LinuxSecretServiceSecretStore(runner);
 
-        var deleted = await store.DeleteSecretAsync("deepseek.default");
+        var deleted = await store.DeleteSecretAsync("deepseek.default", TestContext.Current.CancellationToken);
 
         deleted.Should().BeTrue();
         runner.Commands.Should().ContainSingle().Which.Arguments.Should().Equal(

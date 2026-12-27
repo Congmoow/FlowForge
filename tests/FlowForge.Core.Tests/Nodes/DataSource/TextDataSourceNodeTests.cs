@@ -21,7 +21,7 @@ public sealed class TextDataSourceNodeTests
         node.Outputs.Should().ContainSingle().Which.Should().BeSameAs(node.ContentOutput);
         node.Outputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.ContentOutput.Id.Should().Be("content");
-        node.ContentOutput.DataType.Should().Be(typeof(string));
+        node.ContentOutput.DataType.Should().Be<string>();
         node.Config.Should().BeSameAs(config);
         config.Encoding.Should().Be("utf-8");
         (config with { Encoding = "utf-16" }).Encoding.Should().Be("utf-16");

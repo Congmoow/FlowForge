@@ -15,7 +15,7 @@ public sealed class NodeCatalogTests
 
         port.Id.Should().Be("count");
         port.Name.Should().Be("数量");
-        port.DataType.Should().Be(typeof(int));
+        port.DataType.Should().Be<int>();
         port.Should().BeAssignableTo<IPort<int>>();
     }
 
@@ -63,7 +63,7 @@ public sealed class NodeCatalogTests
 
         definition.Title.Should().Be("文本读取");
         definition.DisplayName.Should().Be(definition.Title);
-        definition.ConfigType.Should().Be(typeof(TextDataSourceConfig));
+        definition.ConfigType.Should().Be<TextDataSourceConfig>();
         definition.Inputs.Should().BeEmpty();
         definition.Outputs.Should().ContainSingle(port =>
             port.Id == "content"

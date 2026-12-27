@@ -23,9 +23,9 @@ public sealed class RegexExtractNodeTests
         node.Inputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.Outputs.Should().NotBeAssignableTo<ICollection<IPort>>();
         node.TextInput.Id.Should().Be("text");
-        node.TextInput.DataType.Should().Be(typeof(string));
+        node.TextInput.DataType.Should().Be<string>();
         node.MatchesOutput.Id.Should().Be("matches");
-        node.MatchesOutput.DataType.Should().Be(typeof(string[]));
+        node.MatchesOutput.DataType.Should().Be<string[]>();
         node.Config.Should().BeSameAs(config);
         (config with { Group = 0 }).Group.Should().Be(0);
     }
@@ -145,10 +145,7 @@ public sealed class RegexExtractNodeTests
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         var actionTask = node.ExecuteAsync(context, cancellation.Token).AsTask();
-        var completedTask = await Task.WhenAny(actionTask, Task.Delay(TimeSpan.FromMilliseconds(200)));
-        var action = async () => await actionTask;
-
-        completedTask.Should().BeSameAs(actionTask);
+        var action = () => actionTask.WaitAsync(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         await action.Should().ThrowAsync<OperationCanceledException>();
         stopwatch.Stop();
         stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(500));

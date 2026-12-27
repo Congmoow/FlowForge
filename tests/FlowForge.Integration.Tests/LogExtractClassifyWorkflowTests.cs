@@ -20,7 +20,7 @@ public sealed class LogExtractClassifyWorkflowTests
         var workflowPath = Path.Combine(sampleDirectory, "log-extract-classify.ffw");
         var logPath = Path.Combine(sampleDirectory, "data", "application.log");
 
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(workflowPath));
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(workflowPath, TestContext.Current.CancellationToken));
         var root = document.RootElement;
         root.GetProperty("schemaVersion").GetInt32().Should().Be(1);
         var nodes = root.GetProperty("nodes").EnumerateArray().ToArray();

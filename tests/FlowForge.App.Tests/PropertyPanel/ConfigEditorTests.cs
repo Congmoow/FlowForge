@@ -47,7 +47,7 @@ public sealed class ConfigEditorTests
         var panel = new PropertyPanelViewModel(canvas, filePickerService: picker);
         panel.SetSelectedNode(viewModel);
 
-        await panel.PickFileAsync(nameof(TextDataSourceConfig.FilePath));
+        await panel.PickFileAsync(nameof(TextDataSourceConfig.FilePath), TestContext.Current.CancellationToken);
 
         node.Config.Should().Be(new TextDataSourceConfig("new.txt"));
     }
@@ -90,7 +90,7 @@ public sealed class ConfigEditorTests
         var panel = new PropertyPanelViewModel(canvas, secretStore: secrets);
         panel.SetSelectedNode(viewModel);
 
-        await panel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "plain-api-key");
+        await panel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "plain-api-key", TestContext.Current.CancellationToken);
 
         var config = node.Config.Should().BeOfType<OpenAiLlmNodeConfig>().Subject;
         config.ApiKeySecretId.Should().NotBe("plain-api-key");
@@ -119,7 +119,7 @@ public sealed class ConfigEditorTests
         var panel = new PropertyPanelViewModel(canvas, secretStore: new FailingSecretStore());
         panel.SetSelectedNode(viewModel);
 
-        await panel.EditPropertyAsync(nameof(DeepSeekLlmNodeConfig.ApiKeySecretId), "plain-api-key");
+        await panel.EditPropertyAsync(nameof(DeepSeekLlmNodeConfig.ApiKeySecretId), "plain-api-key", TestContext.Current.CancellationToken);
 
         node.Config.Should().Be(new DeepSeekLlmNodeConfig());
         panel.ErrorMessage.Should().Be("密钥保存失败。");
@@ -138,7 +138,7 @@ public sealed class ConfigEditorTests
         var panel = new PropertyPanelViewModel(canvas);
         panel.SetSelectedNode(viewModel);
 
-        var converted = await panel.EditPropertyAsync(nameof(RegexExtractNodeConfig.Group), "2");
+        var converted = await panel.EditPropertyAsync(nameof(RegexExtractNodeConfig.Group), "2", TestContext.Current.CancellationToken);
         converted.Should().BeTrue();
         panel.EditProperty(nameof(RegexExtractNodeConfig.Group), "-1").Should().BeFalse();
 
@@ -179,12 +179,12 @@ public sealed class ConfigEditorTests
         var panel = new PropertyPanelViewModel(canvas, secretStore: secrets);
         panel.SetSelectedNode(viewModel);
 
-        (await panel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "plain-api-key")).Should().BeTrue();
+        (await panel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "plain-api-key", TestContext.Current.CancellationToken)).Should().BeTrue();
         var reference = ((OpenAiLlmNodeConfig)node.Config).ApiKeySecretId;
         secrets.Values.Should().ContainKey(reference);
 
         var passwordField = panel.Fields.Single(field => field.IsPassword);
-        (await passwordField.ClearSecretAsync()).Should().BeTrue();
+        (await passwordField.ClearSecretAsync(TestContext.Current.CancellationToken)).Should().BeTrue();
 
         secrets.Values.Should().NotContainKey(reference);
         ((OpenAiLlmNodeConfig)node.Config).ApiKeySecretId.Should().BeEmpty();
@@ -208,7 +208,7 @@ public sealed class ConfigEditorTests
             new Point(0, 0));
         mainWindow.Canvas.Nodes.Add(unsavedNode);
         mainWindow.Canvas.SelectNodeCommand.Execute(new SelectNodeRequest(unsavedNode.Id, SelectionGesture.Replace));
-        (await mainWindow.PropertyPanel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "unsaved-secret"))
+        (await mainWindow.PropertyPanel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "unsaved-secret", TestContext.Current.CancellationToken))
             .Should().BeTrue();
         var unsavedRef = ((OpenAiLlmNodeConfig)unsavedNode.Config).ApiKeySecretId;
         secrets.Values.Should().ContainKey(unsavedRef);
@@ -222,7 +222,7 @@ public sealed class ConfigEditorTests
             new Point(0, 0));
         mainWindow.Canvas.Nodes.Add(savedNode);
         mainWindow.Canvas.SelectNodeCommand.Execute(new SelectNodeRequest(savedNode.Id, SelectionGesture.Replace));
-        (await mainWindow.PropertyPanel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "saved-secret"))
+        (await mainWindow.PropertyPanel.EditPropertyAsync(nameof(OpenAiLlmNodeConfig.ApiKeySecretId), "saved-secret", TestContext.Current.CancellationToken))
             .Should().BeTrue();
         var savedRef = ((OpenAiLlmNodeConfig)savedNode.Config).ApiKeySecretId;
 

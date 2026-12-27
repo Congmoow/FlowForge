@@ -4,14 +4,14 @@ using FlowForge.App.Commands;
 using FlowForge.App.Services;
 using FlowForge.Core.Abstractions;
 using ReactiveUI;
-using ReactiveUI.Fody.Helpers;
+using ReactiveUI.SourceGenerators;
 
 namespace FlowForge.App.ViewModels;
 
 /// <summary>
 /// 根据当前选中节点的 immutable 配置生成属性字段，并通过命令历史提交修改。
 /// </summary>
-public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
+public sealed partial class PropertyPanelViewModel : ReactiveObject, IDisposable
 {
     private readonly CanvasViewModel? canvas;
     private readonly CommandHistory commandHistory;
@@ -58,7 +58,7 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
     /// 当前属性面板绑定的节点。
     /// </summary>
     [Reactive]
-    public NodeViewModel? SelectedNode { get; private set; }
+    public partial NodeViewModel? SelectedNode { get; private set; }
 
     /// <summary>
     /// 当前节点的可编辑字段。
@@ -69,7 +69,7 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
     /// 最近一次编辑错误；成功编辑后清空。
     /// </summary>
     [Reactive]
-    public string? ErrorMessage { get; private set; }
+    public partial string? ErrorMessage { get; private set; }
 
     /// <summary>
     /// 设置当前选中节点并重建字段集合。
@@ -451,7 +451,7 @@ public sealed class PropertyPanelViewModel : ReactiveObject, IDisposable
 /// <summary>
 /// 属性面板单个配置字段的可绑定 ViewModel。
 /// </summary>
-public sealed class ConfigFieldViewModel : ReactiveObject
+public sealed partial class ConfigFieldViewModel : ReactiveObject
 {
     internal ConfigFieldViewModel(ConfigFieldDescriptor descriptor, object? value)
     {
@@ -485,11 +485,11 @@ public sealed class ConfigFieldViewModel : ReactiveObject
 
     /// <summary>获取或设置当前字段值。</summary>
     [Reactive]
-    public object? Value { get; set; }
+    public partial object? Value { get; set; }
 
     /// <summary>获取或设置当前字段错误。</summary>
     [Reactive]
-    public string? ErrorMessage { get; set; }
+    public partial string? ErrorMessage { get; set; }
 
     private Func<object?, CancellationToken, Task<bool>>? commitHandler;
     private Func<CancellationToken, Task<bool>>? pickFileHandler;

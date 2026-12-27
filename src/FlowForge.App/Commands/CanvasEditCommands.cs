@@ -159,7 +159,7 @@ public sealed class ChangePropertyCommand<T>(Action<T> setter, T oldValue, T new
 /// <summary>将多个编辑命令组合为一个历史项。</summary>
 public sealed class CompositeCommand : ICommand
 {
-    private readonly IReadOnlyList<ICommand> commands;
+    private readonly ICommand[] commands;
 
     /// <summary>初始化批量命令。</summary>
     /// <param name="commands">按执行顺序排列的子命令。</param>
@@ -175,7 +175,7 @@ public sealed class CompositeCommand : ICommand
         var executedCount = 0;
         try
         {
-            for (; executedCount < commands.Count; executedCount++)
+            for (; executedCount < commands.Length; executedCount++)
             {
                 commands[executedCount].Execute();
             }
@@ -194,7 +194,7 @@ public sealed class CompositeCommand : ICommand
     /// <inheritdoc />
     public void Undo()
     {
-        for (var index = commands.Count - 1; index >= 0; index--)
+        for (var index = commands.Length - 1; index >= 0; index--)
         {
             commands[index].Undo();
         }
